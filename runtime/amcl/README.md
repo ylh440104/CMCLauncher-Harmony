@@ -16,14 +16,24 @@ config/      产品与运行策略
 
 ## 未包含内容
 
-上游的预编译二进制没有随源码一起放入本仓库：
+上游的预编译二进制已经随本仓库提供：
 
 ```
-entry/libs/arm64-v8a/*.so     约 63 MB
-prebuilt/                      约 80 MB
+runtime/amcl/libs/arm64-v8a/*.so     约 63 MB
+runtime/amcl/prebuilt/                约 80 MB
+runtime/amcl/scripts/                 约 16 MB
 ```
 
-这些是构建输入，需要按上游 `BUILD_SNAPSHOT.md` 的依赖准备步骤取得，或从 AMCL 的 `deps-v1` 发布页下载后放到对应位置。
+仍然缺的是上游的四个 git submodule，AMCL 的 CMake 会检查它们：
+
+```
+prebuilt/hdc/muka-rust-hdc      https://github.com/Attect/muka_rust_hdc.git
+prebuilt/lwjgl3/lwjgl3_src      https://github.com/LWJGL/lwjgl3.git
+prebuilt/mobilegl/src           https://github.com/LZZLHY/MobileGL.git
+prebuilt/mobileglues/mg_src     https://github.com/LZZLHY/MobileGlues.git
+```
+
+接入时需要按 `runtime/amcl/config` 与 `deps.lock` 里的版本把它们放到对应路径。
 
 ## 接入状态
 
