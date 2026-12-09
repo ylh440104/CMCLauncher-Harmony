@@ -1,0 +1,556 @@
+{
+  "schema": 1,
+  "policy": "cap-future-mr-v1",
+  "views": [
+    {
+      "schema": 1,
+      "slot": "modern",
+      "version": "3.4.2",
+      "sourceManifestSha256": "7a3064cdcf5fe2adb77ba01f64b45f2ceba0329230325d10f6aee468f0b96d74",
+      "sourceSlotIdentity": "3ad6f89b9aa89e79c1432dae0a945a948f0be24818438d5ce3c2d948e8b0ff6e",
+      "nativesSha256": "bfe331999e85caa12e27635cad89cb5a159b8a8b2ea8f7e8e926f9217b5f6246",
+      "javaFeature": 17,
+      "policy": "cap-future-mr-v1",
+      "jars": [
+        {
+          "name": "lwjgl-egl.jar",
+          "size": 156718,
+          "sha256": "996784168f35a0384a53a8363fb2bcaf12d6ce997b2f677e275bf6a425b0510d",
+          "resourcePath": "lwjgl/lwjgl-egl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-freetype.jar",
+          "size": 480076,
+          "sha256": "06791a74fd3f60b6f35663c63578e5ece2df73614129dbc3ad4e34e2a1a4201b",
+          "resourcePath": "lwjgl/lwjgl-freetype.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-glfw.jar",
+          "size": 160146,
+          "sha256": "ae954c72bf7645ebf1a6caf0643dd439a806a3c4480fe216821b87f32b5d116a",
+          "resourcePath": "lwjgl/lwjgl-glfw.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 61
+        },
+        {
+          "name": "lwjgl-jemalloc.jar",
+          "size": 50284,
+          "sha256": "1c3c9014ba26f522bfa9eee3959e9a3d4e5261d4256cc393aac8b855243bd97b",
+          "resourcePath": "lwjgl/lwjgl-jemalloc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-nanovg.jar",
+          "size": 84001,
+          "sha256": "8ae37432408e865bac3595ead3e330430280758fa19b4faf0c47715ffc165380",
+          "resourcePath": "lwjgl/lwjgl-nanovg.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-openal.jar",
+          "size": 155021,
+          "sha256": "a9e6c05ce90f50074b93d9e987df2e6be693504a33adb6b5c7d6786855b5a910",
+          "resourcePath": "lwjgl/lwjgl-openal.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-opengl.jar",
+          "size": 954157,
+          "sha256": "027beefe18102b6393236ec632aeb5533c02ce788b4fdcb678018cc22bfdafbf",
+          "resourcePath": "lwjgl/lwjgl-opengl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-opengles.jar",
+          "size": 377959,
+          "sha256": "3d7c445af68fb8a4fd294cbab8d466404a74df5b42d77421644ddbf8207eeffa",
+          "resourcePath": "lwjgl/lwjgl-opengles.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-sdl.jar",
+          "size": 1018499,
+          "sha256": "54999f33a6d574bf1a059aa7d4cf313f856b705e4a05e5bdc8996e2613ba3702",
+          "resourcePath": "lwjgl/lwjgl-sdl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-shaderc.jar",
+          "size": 158294,
+          "sha256": "52064b1de639697499b1395dcb8d3b9bb5844ce13ab424699bc8deb9d7c9580b",
+          "resourcePath": "lwjgl/lwjgl-shaderc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-spng.jar",
+          "size": 124033,
+          "sha256": "abbe686b1b59c51b60efe2b4be7d59a10ff69c3d2120151ace9e13ba6d392da0",
+          "resourcePath": "lwjgl/lwjgl-spng.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-spvc.jar",
+          "size": 155682,
+          "sha256": "0490ad461d60b77aa7eee46afda3ac4561d0a91a4544f7cff32304cbbfeb1564",
+          "resourcePath": "lwjgl/lwjgl-spvc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-stb.jar",
+          "size": 149340,
+          "sha256": "18892f1d6f42453f9fd228c52fcb146d63d78d2439ebed3857157ef43eb0feac",
+          "resourcePath": "lwjgl/lwjgl-stb.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-tinyfd.jar",
+          "size": 16340,
+          "sha256": "3b48891a5bc432ea2c4897fb92aaa76fca3707081201a9b15322287971266951",
+          "resourcePath": "lwjgl/lwjgl-tinyfd.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-vma.jar",
+          "size": 113456,
+          "sha256": "921a19362dafeff1b8778a98a077fb7da3ef64b4279ccc76381f3c3b0cc5d098",
+          "resourcePath": "lwjgl/lwjgl-vma.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-vulkan.jar",
+          "size": 9159414,
+          "sha256": "a2698a9200f4643aea82f5d13417db4987da5f6f68ff4265a4d330d6c90bc8a3",
+          "resourcePath": "lwjgl/lwjgl-vulkan.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl.jar",
+          "size": 2493536,
+          "sha256": "b7db77c616088729df8c3a89602d57efb040991ded4771713356b8d8317700fd",
+          "resourcePath": "lwjgl-jdk/b7db77c616088729df8c3a89602d57efb040991ded4771713356b8d8317700fd.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        }
+      ],
+      "manifestSha256": "9b8df84e7fdec528a720af935b851e5d17f96540ff13eb546a865c3d4ebe35aa"
+    },
+    {
+      "schema": 1,
+      "slot": "modern",
+      "version": "3.4.2",
+      "sourceManifestSha256": "7a3064cdcf5fe2adb77ba01f64b45f2ceba0329230325d10f6aee468f0b96d74",
+      "sourceSlotIdentity": "3ad6f89b9aa89e79c1432dae0a945a948f0be24818438d5ce3c2d948e8b0ff6e",
+      "nativesSha256": "bfe331999e85caa12e27635cad89cb5a159b8a8b2ea8f7e8e926f9217b5f6246",
+      "javaFeature": 21,
+      "policy": "cap-future-mr-v1",
+      "jars": [
+        {
+          "name": "lwjgl-egl.jar",
+          "size": 156718,
+          "sha256": "996784168f35a0384a53a8363fb2bcaf12d6ce997b2f677e275bf6a425b0510d",
+          "resourcePath": "lwjgl/lwjgl-egl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-freetype.jar",
+          "size": 480076,
+          "sha256": "06791a74fd3f60b6f35663c63578e5ece2df73614129dbc3ad4e34e2a1a4201b",
+          "resourcePath": "lwjgl/lwjgl-freetype.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-glfw.jar",
+          "size": 160146,
+          "sha256": "ae954c72bf7645ebf1a6caf0643dd439a806a3c4480fe216821b87f32b5d116a",
+          "resourcePath": "lwjgl/lwjgl-glfw.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 61
+        },
+        {
+          "name": "lwjgl-jemalloc.jar",
+          "size": 50284,
+          "sha256": "1c3c9014ba26f522bfa9eee3959e9a3d4e5261d4256cc393aac8b855243bd97b",
+          "resourcePath": "lwjgl/lwjgl-jemalloc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-nanovg.jar",
+          "size": 84001,
+          "sha256": "8ae37432408e865bac3595ead3e330430280758fa19b4faf0c47715ffc165380",
+          "resourcePath": "lwjgl/lwjgl-nanovg.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-openal.jar",
+          "size": 155021,
+          "sha256": "a9e6c05ce90f50074b93d9e987df2e6be693504a33adb6b5c7d6786855b5a910",
+          "resourcePath": "lwjgl/lwjgl-openal.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-opengl.jar",
+          "size": 954157,
+          "sha256": "027beefe18102b6393236ec632aeb5533c02ce788b4fdcb678018cc22bfdafbf",
+          "resourcePath": "lwjgl/lwjgl-opengl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-opengles.jar",
+          "size": 377959,
+          "sha256": "3d7c445af68fb8a4fd294cbab8d466404a74df5b42d77421644ddbf8207eeffa",
+          "resourcePath": "lwjgl/lwjgl-opengles.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-sdl.jar",
+          "size": 1018499,
+          "sha256": "54999f33a6d574bf1a059aa7d4cf313f856b705e4a05e5bdc8996e2613ba3702",
+          "resourcePath": "lwjgl/lwjgl-sdl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-shaderc.jar",
+          "size": 158294,
+          "sha256": "52064b1de639697499b1395dcb8d3b9bb5844ce13ab424699bc8deb9d7c9580b",
+          "resourcePath": "lwjgl/lwjgl-shaderc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-spng.jar",
+          "size": 124033,
+          "sha256": "abbe686b1b59c51b60efe2b4be7d59a10ff69c3d2120151ace9e13ba6d392da0",
+          "resourcePath": "lwjgl/lwjgl-spng.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-spvc.jar",
+          "size": 155682,
+          "sha256": "0490ad461d60b77aa7eee46afda3ac4561d0a91a4544f7cff32304cbbfeb1564",
+          "resourcePath": "lwjgl/lwjgl-spvc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-stb.jar",
+          "size": 149340,
+          "sha256": "18892f1d6f42453f9fd228c52fcb146d63d78d2439ebed3857157ef43eb0feac",
+          "resourcePath": "lwjgl/lwjgl-stb.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-tinyfd.jar",
+          "size": 16340,
+          "sha256": "3b48891a5bc432ea2c4897fb92aaa76fca3707081201a9b15322287971266951",
+          "resourcePath": "lwjgl/lwjgl-tinyfd.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-vma.jar",
+          "size": 113456,
+          "sha256": "921a19362dafeff1b8778a98a077fb7da3ef64b4279ccc76381f3c3b0cc5d098",
+          "resourcePath": "lwjgl/lwjgl-vma.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-vulkan.jar",
+          "size": 9159414,
+          "sha256": "a2698a9200f4643aea82f5d13417db4987da5f6f68ff4265a4d330d6c90bc8a3",
+          "resourcePath": "lwjgl/lwjgl-vulkan.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl.jar",
+          "size": 2493536,
+          "sha256": "b7db77c616088729df8c3a89602d57efb040991ded4771713356b8d8317700fd",
+          "resourcePath": "lwjgl-jdk/b7db77c616088729df8c3a89602d57efb040991ded4771713356b8d8317700fd.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        }
+      ],
+      "manifestSha256": "887520feddc74ba9ad9d86d3919b374fac178bfbd409e1433eef54837918477b"
+    },
+    {
+      "schema": 1,
+      "slot": "modern",
+      "version": "3.4.2",
+      "sourceManifestSha256": "7a3064cdcf5fe2adb77ba01f64b45f2ceba0329230325d10f6aee468f0b96d74",
+      "sourceSlotIdentity": "3ad6f89b9aa89e79c1432dae0a945a948f0be24818438d5ce3c2d948e8b0ff6e",
+      "nativesSha256": "bfe331999e85caa12e27635cad89cb5a159b8a8b2ea8f7e8e926f9217b5f6246",
+      "javaFeature": 25,
+      "policy": "cap-future-mr-v1",
+      "jars": [
+        {
+          "name": "lwjgl-egl.jar",
+          "size": 156718,
+          "sha256": "996784168f35a0384a53a8363fb2bcaf12d6ce997b2f677e275bf6a425b0510d",
+          "resourcePath": "lwjgl/lwjgl-egl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-freetype.jar",
+          "size": 480076,
+          "sha256": "06791a74fd3f60b6f35663c63578e5ece2df73614129dbc3ad4e34e2a1a4201b",
+          "resourcePath": "lwjgl/lwjgl-freetype.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-glfw.jar",
+          "size": 160146,
+          "sha256": "ae954c72bf7645ebf1a6caf0643dd439a806a3c4480fe216821b87f32b5d116a",
+          "resourcePath": "lwjgl/lwjgl-glfw.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 61
+        },
+        {
+          "name": "lwjgl-jemalloc.jar",
+          "size": 50284,
+          "sha256": "1c3c9014ba26f522bfa9eee3959e9a3d4e5261d4256cc393aac8b855243bd97b",
+          "resourcePath": "lwjgl/lwjgl-jemalloc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-nanovg.jar",
+          "size": 84001,
+          "sha256": "8ae37432408e865bac3595ead3e330430280758fa19b4faf0c47715ffc165380",
+          "resourcePath": "lwjgl/lwjgl-nanovg.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-openal.jar",
+          "size": 155021,
+          "sha256": "a9e6c05ce90f50074b93d9e987df2e6be693504a33adb6b5c7d6786855b5a910",
+          "resourcePath": "lwjgl/lwjgl-openal.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-opengl.jar",
+          "size": 954157,
+          "sha256": "027beefe18102b6393236ec632aeb5533c02ce788b4fdcb678018cc22bfdafbf",
+          "resourcePath": "lwjgl/lwjgl-opengl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-opengles.jar",
+          "size": 377959,
+          "sha256": "3d7c445af68fb8a4fd294cbab8d466404a74df5b42d77421644ddbf8207eeffa",
+          "resourcePath": "lwjgl/lwjgl-opengles.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-sdl.jar",
+          "size": 1018499,
+          "sha256": "54999f33a6d574bf1a059aa7d4cf313f856b705e4a05e5bdc8996e2613ba3702",
+          "resourcePath": "lwjgl/lwjgl-sdl.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-shaderc.jar",
+          "size": 158294,
+          "sha256": "52064b1de639697499b1395dcb8d3b9bb5844ce13ab424699bc8deb9d7c9580b",
+          "resourcePath": "lwjgl/lwjgl-shaderc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-spng.jar",
+          "size": 124033,
+          "sha256": "abbe686b1b59c51b60efe2b4be7d59a10ff69c3d2120151ace9e13ba6d392da0",
+          "resourcePath": "lwjgl/lwjgl-spng.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-spvc.jar",
+          "size": 155682,
+          "sha256": "0490ad461d60b77aa7eee46afda3ac4561d0a91a4544f7cff32304cbbfeb1564",
+          "resourcePath": "lwjgl/lwjgl-spvc.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-stb.jar",
+          "size": 149340,
+          "sha256": "18892f1d6f42453f9fd228c52fcb146d63d78d2439ebed3857157ef43eb0feac",
+          "resourcePath": "lwjgl/lwjgl-stb.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-tinyfd.jar",
+          "size": 16340,
+          "sha256": "3b48891a5bc432ea2c4897fb92aaa76fca3707081201a9b15322287971266951",
+          "resourcePath": "lwjgl/lwjgl-tinyfd.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-vma.jar",
+          "size": 113456,
+          "sha256": "921a19362dafeff1b8778a98a077fb7da3ef64b4279ccc76381f3c3b0cc5d098",
+          "resourcePath": "lwjgl/lwjgl-vma.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl-vulkan.jar",
+          "size": 9159414,
+          "sha256": "a2698a9200f4643aea82f5d13417db4987da5f6f68ff4265a4d330d6c90bc8a3",
+          "resourcePath": "lwjgl/lwjgl-vulkan.jar",
+          "mrLayers": [
+            11
+          ],
+          "maxClassMajor": 55
+        },
+        {
+          "name": "lwjgl.jar",
+          "size": 3470506,
+          "sha256": "368791da304630393b8440d8aa39e18e9e0d637bab689d59c2eb78b4f5e4185b",
+          "resourcePath": "lwjgl-jdk/368791da304630393b8440d8aa39e18e9e0d637bab689d59c2eb78b4f5e4185b.jar",
+          "mrLayers": [
+            11,
+            25
+          ],
+          "maxClassMajor": 69
+        }
+      ],
+      "manifestSha256": "8b6d12a2abf77972c6d61f1dae12c2a30b2e04f494bbb792a793daa6af55c732"
+    }
+  ]
+}
