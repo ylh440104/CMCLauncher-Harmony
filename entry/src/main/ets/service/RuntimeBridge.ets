@@ -1,5 +1,12 @@
 import runtime from 'libcmc_runtime.so';
 
+interface RuntimeApi {
+  runtimeVersion(): string;
+  launch(request: string): number;
+}
+
+const runtimeApi = runtime as RuntimeApi;
+
 export interface LaunchRequest {
   instanceId: string;
   gameVersion: string;
@@ -15,11 +22,11 @@ export interface LaunchResult {
 }
 
 export function runtimeVersion(): string {
-  return runtime.runtimeVersion();
+  return runtimeApi.runtimeVersion();
 }
 
 export function launchGame(request: LaunchRequest): LaunchResult {
-  const code = runtime.launch(JSON.stringify(request));
+  const code: number = runtimeApi.launch(JSON.stringify(request));
   if (code === 0) {
     return { code: code, message: 'started' };
   }

@@ -29,7 +29,7 @@ const MAX_VERSIONS = 60;
 @Entry
 @Component
 struct Index {
-  @State tabIndex: number = 0;
+  @State activeTab: number = 0;
   @State instances: Instance[] = [];
   @State selectedId: string = '';
   @State settings: Settings = defaultSettings();
@@ -205,7 +205,7 @@ struct Index {
               .fontColor($r('app.color.text_secondary'))
             Button($r('app.string.add_version'))
               .onClick(() => {
-                this.tabIndex = 1;
+                this.activeTab = 1;
               })
           }
           .width('100%')
@@ -449,7 +449,7 @@ struct Index {
   build() {
     Column() {
       this.header()
-      Tabs({ barPosition: BarPosition.End, index: this.tabIndex }) {
+      Tabs({ barPosition: BarPosition.End, index: this.activeTab }) {
         TabContent() {
           this.homeTab()
         }
@@ -468,7 +468,7 @@ struct Index {
       .barHeight(56)
       .barMode(BarMode.Fixed)
       .onChange((index: number) => {
-        this.tabIndex = index;
+        this.activeTab = index;
       })
       .layoutWeight(1)
     }
