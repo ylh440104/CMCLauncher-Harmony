@@ -21,8 +21,10 @@ napi_value Launch(napi_env env, napi_callback_info info) {
     if (argc > 0) {
         size_t length = 0;
         napi_get_value_string_utf8(env, argv[0], nullptr, 0, &length);
-        request.resize(length);
-        napi_get_value_string_utf8(env, argv[0], request.data(), length + 1, &length);
+        request.resize(length + 1);
+        size_t copied = 0;
+        napi_get_value_string_utf8(env, argv[0], request.data(), request.size(), &copied);
+        request.resize(copied);
     }
 
     OH_LOG_INFO(LOG_APP, "cmc launch request length=%{public}zu", request.size());
