@@ -1,0 +1,12 @@
+[submodule "runtime/amcl/prebuilt/hdc/muka-rust-hdc"]
+	path = runtime/amcl/prebuilt/hdc/muka-rust-hdc
+	url = https://github.com/Attect/muka_rust_hdc.git
+[submodule "runtime/amcl/prebuilt/lwjgl3/lwjgl3_src"]
+	path = runtime/amcl/prebuilt/lwjgl3/lwjgl3_src
+	url = https://github.com/LWJGL/lwjgl3.git
+[submodule "runtime/amcl/prebuilt/mobilegl/src"]
+	path = runtime/amcl/prebuilt/mobilegl/src
+	url = https://github.com/LZZLHY/MobileGL.git
+[submodule "runtime/amcl/prebuilt/mobileglues/mg_src"]
+	path = runtime/amcl/prebuilt/mobileglues/mg_src
+	url = https://github.com/LZZLHY/MobileGlues.git
