@@ -1,12 +1,12 @@
 [submodule "runtime/cmcl/prebuilt/hdc/muka-rust-hdc"]
-	path = runtime/cmcl/prebuilt/hdc/muka-rust-hdc
+	path = prebuilt/hdc/muka-rust-hdc
 	url = https://github.com/Attect/muka_rust_hdc.git
 [submodule "runtime/cmcl/prebuilt/lwjgl3/lwjgl3_src"]
-	path = runtime/cmcl/prebuilt/lwjgl3/lwjgl3_src
+	path = prebuilt/lwjgl3/lwjgl3_src
 	url = https://github.com/LWJGL/lwjgl3.git
 [submodule "runtime/cmcl/prebuilt/mobilegl/src"]
-	path = runtime/cmcl/prebuilt/mobilegl/src
+	path = prebuilt/mobilegl/src
 	url = https://github.com/LZZLHY/MobileGL.git
 [submodule "runtime/cmcl/prebuilt/mobileglues/mg_src"]
-	path = runtime/cmcl/prebuilt/mobileglues/mg_src
+	path = prebuilt/mobileglues/mg_src
 	url = https://github.com/LZZLHY/MobileGlues.git

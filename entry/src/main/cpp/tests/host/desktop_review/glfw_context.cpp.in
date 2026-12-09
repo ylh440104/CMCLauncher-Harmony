@@ -1,0 +1,315 @@
+#include <cstdio>
+#include <cstdlib>
+#include <chrono>
+#include <cstdint>
+#include <mutex>
+#include <cstring>
+#include <string>
+// 此测试只观察生产窗口/TLS/呈现顺序；时钟分布与故障总线有独立生产核心测试。
+int cmclGraphicsObservationEnabledV1() { return 1; }
+void cmclGraphicsSwapV1(const char*, uint64_t, int, uint32_t) {}
+// 故障接收端只记录交付事实，不能由测试桩替生产函数设置窗口关闭或清理资源。
+static int fatalReports=0, restartRequests=0;
+static uint32_t fatalError=0;
+void cmclGraphicsFatalV1(const char*, uint32_t error, uint64_t) {++fatalReports;fatalError=error;}
+// 生产代码经已登记环境槽位原位置重启标记（I27-05），不再 setenv；桩只记录“请求过重启”这一事实。
+void requestRendererProcessRestart(const char*) {++restartRequests;}
+// 只模拟既有重启标记；生产重启检查函数仍逐字抽取，不以测试自己的判断替代。
+char* TestGetenv(const char* name) {
+    return std::strcmp(name,"CMCL_RENDERER_REQUIRES_PROCESS_RESTART")==0 && restartRequests
+        ? const_cast<char*>("1") : nullptr;
+}
+// 抽取的生产函数若重新引入 setenv，这个无定义的名字会让编译失败，而不是悄悄计数通过。
+#define setenv CMCL_TEST_FORBIDDEN_SETENV
+#define getenv TestGetenv
+using EGLDisplay=void*; using EGLSurface=void*; using EGLContext=void*; using EGLBoolean=int; using EGLint=int; using EGLenum=int;
+#define EGL_NO_DISPLAY nullptr
+#define EGL_NO_SURFACE nullptr
+#define EGL_NO_CONTEXT nullptr
+#define EGL_TRUE 1
+#define EGL_OPENGL_API 1
+#define EGL_OPENGL_ES_API 4
+#define EGL_DRAW 2
+#define EGL_READ 3
+#define EGL_CONTEXT_LOST 0x300E
+#define EGL_BAD_SURFACE 0x300D
+#define EGL_BAD_NATIVE_WINDOW 0x300B
+#define EGL_WIDTH 0x3057
+#define EGL_HEIGHT 0x3056
+#define GLFW_PLATFORM_ERROR 0x10008
+#define GLFW_NO_API 0
+#define GLFW_OPENGL_API 0x00030001
+#define GLFW_NO_WINDOW_CONTEXT 0x0001000A
+#define GLFW_NO_CURRENT_CONTEXT 0x00010002
+#define OH_LOG_INFO(...) ((void)0)
+#define OH_LOG_WARN(...) ((void)0)
+#define OH_LOG_ERROR(...) ((void)0)
+#define CMCL_EXTERNAL_LOG_W(...) ((void)0)
+#define CMCL_EXTERNAL_LOG_E(...) ((void)0)
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#x); return 1; } } while(0)
+// 本夹具只观察GLFW跨入几何owner的调用，完整几何事务由backend-session回归验证。
+struct GeometryOwnerFixture {
+    uint32_t flags=0, observedKind=99;int checkpoints=0,width=-1,height=-1;
+    uint32_t geometryWorkFlags(){return flags;}
+    void geometryCheckpoint(){++checkpoints;}
+    void observeDrawable(int w,int h,uint32_t kind){width=w;height=h;observedKind=kind;}
+};
+struct BackendSessionHandle {GeometryOwnerFixture* session;};
+struct GLFWwindow {
+    void* graphicsBackendSession=nullptr;
+    uint64_t nativeWindowGeneration=1;
+    int clientAPI=GLFW_OPENGL_API;
+    bool contextLostFatal=false, eglTeardownPending=false, auxiliary=false;
+    bool eglSurfaceDetachPending=false;
+    long long nextSurfaceRecoveryAttemptMs=0;
+    unsigned int surfaceRecoveryFailures=0;
+    int shouldClose=0;
+    int contextOwnerTid=0;
+    int swapInterval=0;
+    bool swapIntervalSet=false;
+    struct {const char* stage="";int error=0x3000;unsigned driverFailure=0;} lastFailure;
+    EGLDisplay display=reinterpret_cast<void*>(1);
+    EGLSurface surface=reinterpret_cast<void*>(2), parkingSurface=reinterpret_cast<void*>(4);
+    EGLContext context=reinterpret_cast<void*>(3);
+};
+static std::recursive_mutex g_contextLifecycleMutex;
+static thread_local GLFWwindow* g_threadCurrentContext=nullptr;
+static GLFWwindow* g_currentWindow=nullptr;
+static void (*g_errorCallback)(int,const char*)=nullptr;
+static int tid=11, selectedApi=0, driverOwner=0, unbinds=0, eglCalls=0;
+static int lastError=0, failureCode=0x3002, pendingDriverError=0x3000, errorReads=0;
+static bool nativeGl=true, mobileGl=false, failApi=false, failRelease=false, presentation=true, failSwap=false;
+static bool failBind=false, failInterval=false, consumeErrorInCallback=false;
+static bool deferredSwap=false;
+static bool drawableQueryOk=true;
+static uint64_t actualPresentSequence=0;
+int cmclGraphicsReadPresentSequenceV1(uint64_t* out){*out=actualPresentSequence;return mobileGl?1:0;}
+static int recordedPresents=0, observedPresents=0, inputPresents=0;
+static uint64_t presentedInputWindow=0,presentedInputGeneration=0;
+static EGLContext driverContext=nullptr;
+static EGLSurface driverSurface=nullptr;
+int gettid(){return tid;}
+int eglBindAPI(int api){++eglCalls;if(failApi){pendingDriverError=failureCode;return 0;} selectedApi=api;return 1;}
+// 两种 client API 都必须先在接收线程绑定；模拟 MG frontend API 与系统 GLES 的查询约束。
+bool apiSelected(){return selectedApi==EGL_OPENGL_API || selectedApi==EGL_OPENGL_ES_API;}
+EGLDisplay eglGetCurrentDisplay(){++eglCalls;return apiSelected() && driverOwner==tid?reinterpret_cast<void*>(1):nullptr;}
+EGLContext eglGetCurrentContext(){++eglCalls;return apiSelected() && driverOwner==tid?driverContext:nullptr;}
+EGLSurface eglGetCurrentSurface(int){++eglCalls;return apiSelected() && driverOwner==tid?driverSurface:nullptr;}
+int eglMakeCurrent(EGLDisplay,EGLSurface surface,EGLSurface,EGLContext ctx){
+    ++eglCalls;
+    if(ctx){if(failBind || (driverOwner && driverOwner!=tid)){pendingDriverError=failureCode;return 0;}driverOwner=tid;driverContext=ctx;driverSurface=surface;return 1;}
+    if(failRelease){pendingDriverError=failureCode;return 0;}
+    if(apiSelected()){driverOwner=0;driverContext=nullptr;driverSurface=nullptr;++unbinds;}return 1;
+}
+int eglGetError(){++eglCalls;++errorReads;const int error=pendingDriverError;pendingDriverError=0x3000;return error;}
+int eglSwapBuffers(EGLDisplay,EGLSurface){++eglCalls;if(failSwap){pendingDriverError=failureCode;return 0;}if(!deferredSwap)++actualPresentSequence;return EGL_TRUE;}
+int eglQuerySurface(EGLDisplay,EGLSurface,int field,int* out){++eglCalls;*out=field==EGL_WIDTH?640:360;if(!drawableQueryOk)pendingDriverError=EGL_BAD_SURFACE;return drawableQueryOk?EGL_TRUE:0;}
+int eglSwapInterval(EGLDisplay,int){++eglCalls;if(failInterval){pendingDriverError=failureCode;return 0;}return EGL_TRUE;}
+void ReportError(int error,const char*){lastError=error;if(consumeErrorInCallback)(void)eglGetError();}
+bool consumePublishedSurfaceState(GLFWwindow*,const char*,bool){return presentation;}
+long long currentTimeMs(){return 100;}
+long long scheduleSurfaceRecovery(GLFWwindow* window){++window->surfaceRecoveryFailures;return 1;}
+void markEglSurfaceDetachPending(GLFWwindow* window,const char*){window->eglSurfaceDetachPending=true;}
+bool suspendGraphicsBackendSession(GLFWwindow*){return true;}
+bool destroyGraphicsBackendSession(GLFWwindow*,bool){return true;}
+void recordGraphicsBackendSessionPresent(GLFWwindow*){++recordedPresents;}
+// 仅记录生产swap的精确出口；不能让替身选择窗口或提供匿名成功代替真实目标。
+void inputBridge_notifyFramePresentedForTargetV1(uint64_t window,uint64_t generation){
+    ++inputPresents;presentedInputWindow=window;presentedInputGeneration=generation;
+}
+void observePresentedFrame(){++observedPresents;}
+void cmcl_sampler_set_render_tid(int){}
+void cmcl_sampler_start(){}
+// provider 类别是系统边界桩；生产 GLFW current/swap 函数仍从当前源码抽取。
+namespace cmcl::desktop {bool NativeGlRequested(){return nativeGl;} bool UsesDesktopOpenGlContext(){return nativeGl || mobileGl;}}
+namespace cmcl::ohos {void LeaveInteractiveRenderQoS(const char*){} void EnterInteractiveRenderQoS(const char*){}}
+// 每个故障场景从独立驱动状态开始；不借上一个场景的 current、错误或终局报告制造阳性。
+void ResetFailureFixture(){
+    driverOwner=0;driverContext=nullptr;driverSurface=nullptr;g_threadCurrentContext=nullptr;
+    failApi=failBind=failRelease=failSwap=failInterval=deferredSwap=false;
+    fatalReports=restartRequests=0;fatalError=0;lastError=0;pendingDriverError=0x3000;errorReads=0;
+    selectedApi=0;presentation=true;consumeErrorInCallback=false;
+}
+@PRODUCTION@
+int main(){
+    GLFWwindow window;
+    glfwMakeContextCurrent(&window);
+    CHECK(driverOwner==11 && window.contextOwnerTid==11 && g_threadCurrentContext==&window);
+    GLFWwindow vulkanWindow;
+    vulkanWindow.clientAPI=GLFW_NO_API;
+    g_errorCallback=ReportError;
+    const int callsBeforeNoApi=eglCalls;
+    glfwMakeContextCurrent(&vulkanWindow);
+    glfwSwapBuffers(&vulkanWindow);
+    CHECK(lastError==GLFW_NO_WINDOW_CONTEXT && eglCalls==callsBeforeNoApi);
+    CHECK(driverOwner==11 && window.contextOwnerTid==11 && g_threadCurrentContext==&window);
+    CHECK(vulkanWindow.contextOwnerTid==0);
+    g_errorCallback=nullptr;
+    failRelease=true;
+    glfwMakeContextCurrent(nullptr);
+    CHECK(driverOwner==11 && window.contextOwnerTid==11 && g_threadCurrentContext==&window);
+    failRelease=false;failApi=true;selectedApi=0;
+    glfwMakeContextCurrent(nullptr);
+    CHECK(driverOwner==11 && window.contextOwnerTid==11 && g_threadCurrentContext==&window);
+    failApi=false;
+    glfwMakeContextCurrent(nullptr);
+    CHECK(driverOwner==0 && window.contextOwnerTid==0 && !g_threadCurrentContext && unbinds==1);
+    tid=12;selectedApi=0;
+    glfwMakeContextCurrent(&window);
+    CHECK(driverOwner==12 && window.contextOwnerTid==12 && g_threadCurrentContext==&window);
+    glfwMakeContextCurrent(nullptr);
+    tid=13;selectedApi=0;presentation=false;
+    glfwMakeContextCurrent(&window);
+    CHECK(driverOwner==13 && driverSurface==window.parkingSurface && window.contextOwnerTid==13);
+    clearEglContextOwnershipAfterDetach(&window,"test-native-parking");
+    CHECK(g_threadCurrentContext==&window && window.contextOwnerTid==13);
+    glfwMakeContextCurrent(nullptr);
+    CHECK(driverOwner==0 && window.contextOwnerTid==0);
+    nativeGl=false;
+    const int callsBeforeMobileNoApi=eglCalls;
+    glfwMakeContextCurrent(&vulkanWindow);
+    glfwMakeContextCurrent(nullptr);
+    CHECK(eglCalls==callsBeforeMobileNoApi && !g_threadCurrentContext && driverOwner==0);
+    // 验证的是从当前生产文件逐字抽取的 GLFW MakeCurrent/SwapBuffers：GLES 路线
+    // 缺少呈现窗口时也必须绑定停车面；显式 release 后 Swap 不得隐式重新接管。
+    selectedApi=0;presentation=false;
+    glfwMakeContextCurrent(&window);
+    CHECK(selectedApi==EGL_OPENGL_ES_API && driverSurface==window.parkingSurface);
+    CHECK(driverOwner==13 && window.contextOwnerTid==13 && g_threadCurrentContext==&window);
+    // 直接执行生产 TLS 清理函数，证明“已停车”不会被当作“已释放”。
+    clearEglContextOwnershipAfterDetach(&window,"test-gles-parking");
+    clearEglTlsAfterPartialDetach(&window);
+    CHECK(g_threadCurrentContext==&window && window.contextOwnerTid==13);
+    glfwMakeContextCurrent(nullptr);
+    CHECK(driverOwner==0 && !g_threadCurrentContext && window.contextOwnerTid==0);
+    g_errorCallback=ReportError;lastError=0;
+    glfwSwapBuffers(&window);
+    CHECK(lastError==GLFW_NO_CURRENT_CONTEXT && driverOwner==0 && !g_threadCurrentContext);
+    // 已释放后才允许另一个线程取得同一个 context；仍 current 时的跨线程接管被拒绝。
+    tid=14;selectedApi=0;
+    glfwMakeContextCurrent(&window);
+    CHECK(driverOwner==14 && window.contextOwnerTid==14 && driverSurface==window.parkingSurface);
+    tid=15;lastError=0;
+    glfwMakeContextCurrent(&window);
+    CHECK(lastError==GLFW_PLATFORM_ERROR && driverOwner==14 && window.contextOwnerTid==14);
+    tid=14;glfwMakeContextCurrent(nullptr);g_errorCallback=nullptr;
+    presentation=true;
+    glfwMakeContextCurrent(&window);
+    failSwap=true;
+    glfwSwapBuffers(&window);
+    CHECK(recordedPresents==0 && observedPresents==0 && inputPresents==0);
+    failSwap=false;
+    glfwSwapBuffers(&window);
+    CHECK(recordedPresents==1 && observedPresents==1 && inputPresents==1);
+    CHECK(presentedInputWindow==reinterpret_cast<uint64_t>(&window) && presentedInputGeneration==window.nativeWindowGeneration);
+    failSwap=true;
+    glfwSwapBuffers(&window);
+    CHECK(recordedPresents==1 && observedPresents==1 && inputPresents==1);
+    glfwMakeContextCurrent(nullptr);
+    // MobileGL 同样是桌面 OpenGL context；在非 nativegl 条件下检查真实函数选择 API、
+    // 停车保留 TLS 和显式 release，防止新 provider 又落入旧 GLES-only 分支。
+    mobileGl=true;failSwap=false;presentation=false;selectedApi=0;
+    glfwMakeContextCurrent(&window);
+    CHECK(selectedApi==EGL_OPENGL_API && driverSurface==window.parkingSurface);
+    clearEglContextOwnershipAfterDetach(&window,"test-mobilegl-parking");
+    CHECK(g_threadCurrentContext==&window && window.contextOwnerTid==14);
+    glfwMakeContextCurrent(nullptr);
+    CHECK(!g_threadCurrentContext && driverOwner==0);
+    // 同一生产swap入口必须拒绝把EGL成功但实际序列不变的暂缓帧交给输入与历史。
+    presentation=true;glfwMakeContextCurrent(&window);deferredSwap=true;
+    glfwSwapBuffers(&window);
+    CHECK(recordedPresents==1 && observedPresents==1 && inputPresents==1);
+    deferredSwap=false;glfwSwapBuffers(&window);
+    CHECK(recordedPresents==2 && observedPresents==2 && inputPresents==2);
+    glfwMakeContextCurrent(nullptr);
+    // 同一生产函数在三种 provider 形态、有/无错误回调下都必须识别 context lost。
+    // 普通 EGL_BAD_ACCESS 是反向对照：保留 owner/资源但不触发终局。回调故意消费
+    // eglGetError，证明驱动首因已在调用回调之前保存，不能靠迟读错误碰巧通过。
+    for(int provider=0;provider<3;++provider) for(bool callback : {false,true})
+    for(int code : {0x3002,EGL_CONTEXT_LOST}) for(int operation=0;operation<8;++operation){
+        ResetFailureFixture();nativeGl=provider==0;mobileGl=provider==2;failureCode=code;
+        g_errorCallback=callback?ReportError:nullptr;consumeErrorInCallback=callback;
+        GLFWwindow subject;subject.auxiliary=operation==4;
+        // bind 与首次 API 选择没有 current；其他场景先正常取得所有权。
+        if(operation>=2)glfwMakeContextCurrent(&subject);
+        const int owner=subject.contextOwnerTid;
+        auto* const tls=g_threadCurrentContext;
+        if(operation==0){failBind=true;glfwMakeContextCurrent(&subject);}
+        if(operation==1){failApi=true;glfwMakeContextCurrent(&subject);}
+        if(operation==2){failRelease=true;glfwMakeContextCurrent(nullptr);}
+        if(operation==3){failApi=true;glfwMakeContextCurrent(nullptr);}
+        if(operation==4 || operation==5){failSwap=true;glfwSwapBuffers(&subject);}
+        if(operation==6){failInterval=true;glfwSwapInterval(0);}
+        if(operation==7){failApi=true;glfwSwapBuffers(&subject);}
+        const bool lost=code==EGL_CONTEXT_LOST;
+        CHECK(subject.contextLostFatal==lost && subject.shouldClose==(lost?1:0));
+        CHECK(fatalReports==(lost?1:0) && restartRequests==(lost?1:0));
+        CHECK(subject.lastFailure.driverFailure==1 && subject.lastFailure.error==code);
+        CHECK(subject.contextOwnerTid==owner && g_threadCurrentContext==tls);
+        CHECK(subject.display==reinterpret_cast<void*>(1) && subject.context==reinterpret_cast<void*>(3));
+        CHECK(subject.surface==reinterpret_cast<void*>(2) && subject.parkingSurface==reinterpret_cast<void*>(4));
+        // 普通呈现 swap 错误原路径只记录并退避；其余失败及终局 swap 会通知已注册回调。
+        const bool callbackCalled=callback && (operation!=5 || lost);
+        CHECK(errorReads==(callbackCalled?2:1));
+        if(lost){
+            CHECK(fatalError==EGL_CONTEXT_LOST);
+            const char* firstStage=subject.lastFailure.stage;
+            recordGlfwEglFailure(&subject,"later-retirement-error",0x3002);
+            CHECK(subject.lastFailure.stage==firstStage && subject.lastFailure.error==EGL_CONTEXT_LOST);
+            // 终局之后再次 bind/swap/interval 都不能进入 EGL，也不能创建恢复所需的新状态。
+            const int before=eglCalls;consumeErrorInCallback=false;
+            glfwMakeContextCurrent(&subject);glfwSwapBuffers(&subject);glfwSwapInterval(1);
+            CHECK(eglCalls==before && fatalReports==1);
+            GLFWwindow peer;
+            CHECK(glfwOHOS_MakeContextCurrentChecked(&peer)==0);
+            glfwSwapBuffers(&peer);
+            CHECK(eglCalls==before && !peer.contextLostFatal && peer.contextOwnerTid==0);
+            // nullptr release 是真实 owner 的清理操作，即使进程已终局也必须保留这条退出路。
+            failApi=failBind=failRelease=false;
+            CHECK(glfwOHOS_MakeContextCurrentChecked(nullptr)==1);
+            CHECK(!g_threadCurrentContext && subject.contextOwnerTid==0);
+        }
+    }
+    ResetFailureFixture();g_errorCallback=nullptr;
+    // checked ABI 必须报告本次失败。旧 TLS 恰好仍指向同一窗口时，仅比较 GetCurrentContext
+    // 会产生假成功；这里强制真实重新绑定失败，同时验证失败没有破坏原 owner/TLS。
+    GLFWwindow checked;
+    CHECK(glfwOHOS_MakeContextCurrentChecked(&checked)==1);
+    driverSurface=checked.parkingSurface;failBind=true;failureCode=0x3002;
+    CHECK(glfwOHOS_MakeContextCurrentChecked(&checked)==0);
+    CHECK(g_threadCurrentContext==&checked && checked.contextOwnerTid==tid && !checked.contextLostFatal);
+    failBind=false;CHECK(glfwOHOS_MakeContextCurrentChecked(&checked)==1);
+    failRelease=true;CHECK(glfwOHOS_MakeContextCurrentChecked(nullptr)==0);
+    CHECK(g_threadCurrentContext==&checked && checked.contextOwnerTid==tid);
+    failRelease=false;CHECK(glfwOHOS_MakeContextCurrentChecked(nullptr)==1);
+    CHECK(!g_threadCurrentContext && checked.contextOwnerTid==0);
+    CHECK(glfwOHOS_MakeContextCurrentChecked(nullptr)==1);
+    // 专用入口另外逐字抽取 create 的零分配前缀；完整 recipe 消费者无需额外函数桩。
+#ifdef CMCL_TEST_CREATE_PREFIX
+    ResetFailureFixture();g_errorCallback=ReportError;
+    CHECK(TestCreatePrefix()==1 && createTailCalls==1);
+    restartRequests=1;
+    CHECK(TestCreatePrefix()==0 && createTailCalls==1 && lastError==GLFW_PLATFORM_ERROR);
+    // typed core 的 context lost 要先交付原始错误，不得被随后通用创建失败丢成 code=0。
+    ResetFailureFixture();g_errorCallback=ReportError;GLFWwindow typed;typed.contextLostFatal=true;typed.shouldClose=1;
+    typed.lastFailure={"typed-attach",EGL_CONTEXT_LOST,1u};
+    CHECK(!report(&typed,"attach",false,std::string("typed failure")));
+    CHECK(fatalReports==1 && fatalError==EGL_CONTEXT_LOST && restartRequests==1 && errorReads==0);
+    // report 属于 session 内部调用栈，用户回调必须推迟到该事务已返回的公共入口。
+    CHECK(lastError==0);
+    ResetFailureFixture();typed.lastFailure={"functional-probe",0x3000,0u};
+    CHECK(!report(&typed,"functional-probe",false,std::string("probe cleanup")));
+    CHECK(fatalReports==0 && restartRequests==1);
+#endif
+    ResetFailureFixture();g_errorCallback=nullptr;nativeGl=true;mobileGl=false;
+    GLFWwindow geometryWindow;GeometryOwnerFixture geometry;BackendSessionHandle geometryHandle{&geometry};
+    geometryWindow.graphicsBackendSession=&geometryHandle;geometry.flags=3;
+    CHECK(glfwOHOS_MakeContextCurrentChecked(&geometryWindow)==1);
+    glfwSwapBuffers(&geometryWindow);
+    CHECK(geometry.checkpoints==1 && geometry.width==640 && geometry.height==360 && geometry.observedKind==1);
+    drawableQueryOk=false;glfwSwapBuffers(&geometryWindow);
+    CHECK(geometry.checkpoints==2 && geometry.width==0 && geometry.height==0 && geometry.observedKind==0);
+    drawableQueryOk=true;CHECK(glfwOHOS_MakeContextCurrentChecked(nullptr)==1);
+    std::puts("GLFW context ownership, NO_API isolation and successful-swap-only presentation counters PASS");
+    std::puts("GLFW EGL failure boundaries PASS: bind/release/API/auxiliary and presented swap/interval; first cause and resource ownership retained");
+}
