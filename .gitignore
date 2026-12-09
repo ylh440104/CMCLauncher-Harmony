@@ -1,0 +1,12 @@
+build/
+entry/build/
+oh_modules/
+entry/oh_modules/
+.hvigor/
+.hvigor-cache/
+*.hap
+*.har
+*.hap.unsigned
+local.properties
+.idea/
+.DS_Store

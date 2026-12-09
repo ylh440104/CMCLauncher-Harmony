@@ -1,0 +1,80 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "CMCLauncher for HarmonyOS NEXT"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Minecraft Java Edition launcher"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "CMCLauncher"
+    },
+    {
+      "name": "tab_home",
+      "value": "主页"
+    },
+    {
+      "name": "tab_versions",
+      "value": "版本"
+    },
+    {
+      "name": "tab_settings",
+      "value": "设置"
+    },
+    {
+      "name": "launch",
+      "value": "启动游戏"
+    },
+    {
+      "name": "launching",
+      "value": "启动中"
+    },
+    {
+      "name": "no_instance",
+      "value": "还没有安装版本"
+    },
+    {
+      "name": "add_version",
+      "value": "添加版本"
+    },
+    {
+      "name": "refresh",
+      "value": "刷新列表"
+    },
+    {
+      "name": "loading",
+      "value": "加载中"
+    },
+    {
+      "name": "memory",
+      "value": "内存分配"
+    },
+    {
+      "name": "jvm_args",
+      "value": "JVM 参数"
+    },
+    {
+      "name": "renderer",
+      "value": "渲染器"
+    },
+    {
+      "name": "runtime",
+      "value": "运行时"
+    },
+    {
+      "name": "delete",
+      "value": "删除"
+    },
+    {
+      "name": "confirm",
+      "value": "确定"
+    },
+    {
+      "name": "cancel",
+      "value": "取消"
+    }
+  ]
+}

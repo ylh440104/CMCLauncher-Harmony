@@ -1,0 +1,7 @@
+{
+  "name": "libcmc_runtime.so",
+  "version": "1.0.0",
+  "description": "CMCLauncher native runtime bridge",
+  "types": "./index.d.ts",
+  "dependencies": {}
+}

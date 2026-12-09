@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "cmclauncher_harmony",
+  "version": "1.0.0",
+  "description": "CMCLauncher for HarmonyOS NEXT",
+  "main": "",
+  "author": "CMCLauncher",
+  "license": "GPL-3.0-only",
+  "dependencies": {},
+  "devDependencies": {}
+}
