@@ -23,7 +23,7 @@ napi_value Launch(napi_env env, napi_callback_info info) {
         napi_get_value_string_utf8(env, argv[0], nullptr, 0, &length);
         request.resize(length + 1);
         size_t copied = 0;
-        napi_get_value_string_utf8(env, argv[0], request.data(), request.size(), &copied);
+        napi_get_value_string_utf8(env, argv[0], &request[0], request.size(), &copied);
         request.resize(copied);
     }
 
