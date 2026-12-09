@@ -6,6 +6,7 @@ export interface LaunchRequest {
   memoryMb: number;
   jvmArgs: string;
   renderer: string;
+  planJson: string;
 }
 
 export interface LaunchResult {

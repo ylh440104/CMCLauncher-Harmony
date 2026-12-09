@@ -18,6 +18,11 @@ export interface Instance {
   createdAt: number;
 }
 
+export interface Account {
+  name: string;
+  uuid: string;
+}
+
 export interface Settings {
   memoryMb: number;
   jvmArgs: string;
@@ -28,6 +33,7 @@ const STORE_NAME = 'cmc_store';
 const KEY_INSTANCES = 'instances';
 const KEY_SETTINGS = 'settings';
 const KEY_SELECTED = 'selected';
+const KEY_ACCOUNT = 'account';
 
 let store: preferences.Preferences | null = null;
 
@@ -84,6 +90,25 @@ export async function loadSelected(): Promise<string> {
 export async function saveSelected(id: string): Promise<void> {
   const p = requireStore();
   await p.put(KEY_SELECTED, id);
+  await p.flush();
+}
+
+export async function loadAccount(): Promise<Account> {
+  const raw = await requireStore().get(KEY_ACCOUNT, '') as string;
+  if (raw.length > 0) {
+    return JSON.parse(raw) as Account;
+  }
+  const value: Account = {
+    name: 'Player',
+    uuid: util.generateRandomUUID(true)
+  };
+  await saveAccount(value);
+  return value;
+}
+
+export async function saveAccount(value: Account): Promise<void> {
+  const p = requireStore();
+  await p.put(KEY_ACCOUNT, JSON.stringify(value));
   await p.flush();
 }
 

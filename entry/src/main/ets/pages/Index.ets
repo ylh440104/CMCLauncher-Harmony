@@ -2,12 +2,14 @@ import { common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import {
+  Account,
   GameVersion,
   Instance,
   Settings,
   createInstance,
   defaultSettings,
   initStore,
+  loadAccount,
   loadInstances,
   loadSelected,
   loadSettings,
@@ -16,6 +18,8 @@ import {
   saveSettings
 } from '../model/LauncherModel';
 import { fetchVersions } from '../service/VersionService';
+import { installVersion } from '../service/InstallService';
+import { buildLaunchPlan } from '../service/LaunchPlan';
 import { launchGame, runtimeVersion } from '../service/RuntimeBridge';
 
 const RENDERER_OPTIONS: string[] = ['自动', 'MobileGlues', 'GL4ES', 'LTW'];
@@ -34,6 +38,8 @@ struct Index {
   @State launching: boolean = false;
   @State status: string = '';
   @State runtime: string = '';
+  @State account: Account = { name: 'Player', uuid: '' };
+  @State installStatus: string = '';
 
   private context: common.UIAbilityContext | null = null;
 
@@ -48,6 +54,7 @@ struct Index {
       this.instances = await loadInstances();
       this.selectedId = await loadSelected();
       this.settings = await loadSettings();
+      this.account = await loadAccount();
       this.runtime = runtimeVersion();
       if (this.selectedId.length === 0 && this.instances.length > 0) {
         this.selectedId = this.instances[0].id;
@@ -68,14 +75,27 @@ struct Index {
   }
 
   private async addVersion(version: GameVersion): Promise<void> {
-    const instance = createInstance(version, this.settings.memoryMb);
-    const next: Instance[] = this.instances.slice();
-    next.push(instance);
-    this.instances = next;
-    this.selectedId = instance.id;
-    await saveInstances(next);
-    await saveSelected(instance.id);
-    promptAction.showToast({ message: '已添加 ' + version.id });
+    if (this.context === null) {
+      return;
+    }
+    this.installStatus = '准备安装 ' + version.id;
+    try {
+      const result = await installVersion(this.context, version.id, version.url, (progress) => {
+        this.installStatus = progress.stage + ' ' + progress.current + '/' + progress.total + ' ' + progress.message;
+      });
+      const instance = createInstance(version, this.settings.memoryMb);
+      const next: Instance[] = this.instances.slice();
+      next.push(instance);
+      this.instances = next;
+      this.selectedId = instance.id;
+      await saveInstances(next);
+      await saveSelected(instance.id);
+      this.installStatus = '已安装 ' + version.id + ' ' + result.assetIndex;
+      promptAction.showToast({ message: '已安装 ' + version.id });
+    } catch (error) {
+      const err = error as BusinessError;
+      this.installStatus = '安装失败 ' + err.message;
+    }
   }
 
   private async removeInstance(id: string): Promise<void> {
@@ -116,15 +136,20 @@ struct Index {
     if (instance === null || this.launching) {
       return;
     }
+    if (this.context === null) {
+      return;
+    }
     this.launching = true;
     this.status = '正在启动 ' + instance.gameVersion;
     try {
+      const plan = buildLaunchPlan(this.context, instance, this.settings, this.account.name, this.account.uuid);
       const result = launchGame({
         instanceId: instance.id,
         gameVersion: instance.gameVersion,
         memoryMb: this.settings.memoryMb,
         jvmArgs: this.settings.jvmArgs,
-        renderer: this.settings.renderer
+        renderer: this.settings.renderer,
+        planJson: JSON.stringify(plan)
       });
       this.status = result.message;
       if (result.code !== 0) {
@@ -245,6 +270,13 @@ struct Index {
 
         if (this.status.length > 0) {
           Text(this.status)
+            .width('100%')
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+        }
+
+        if (this.installStatus.length > 0) {
+          Text(this.installStatus)
             .width('100%')
             .fontSize(12)
             .fontColor($r('app.color.text_secondary'))
