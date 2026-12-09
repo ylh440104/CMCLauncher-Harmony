@@ -7,18 +7,18 @@
 
 int main() {
     // 同一真正Core/neutral Source port预线程发布并准入；不以测试本地owner替代生产借用。
-    amclSourceControlPublishV1();CHECK(amclSourceControlPrepareV1()==1);
+    cmclSourceControlPublishV1();CHECK(cmclSourceControlPrepareV1()==1);
     // 先跑既有legacy入口合同，再为owned文本建立真实core READY消费者；legacy物理路由保持锁存。
     CHECK(inheritedTextOrderMain()==0);
-    using namespace amcl::input;
-    const auto* api=amclInputGetHostApiV1();
+    using namespace cmcl::input;
+    const auto* api=cmclInputGetHostApiV1();
     PlatformInputSurfaceCreated(800,600,22);
     PlatformInputFocusChanged(true);
     // Surface宽高不代替真实resource context；Source准入沿原平台发布完整window/display事实。
-    AmclInputSurfaceContextPayload resource{};resource.generation=22;resource.windowId=22;resource.displayId=1;
+    CmclInputSurfaceContextPayload resource{};resource.generation=22;resource.windowId=22;resource.displayId=1;
     resource.widthPx=800;resource.heightPx=600;resource.density=1;
-    resource.validFields=AMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
-        AMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|AMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
+    resource.validFields=CMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
+        CMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|CMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
     CHECK(PlatformInputSurfaceContextChanged(resource));
     CHECK(inputBridge_configureMenuCursorConsumerV1(1,1)==1);
     // setter返回原ready值，不是提交成功位；第二次幂等调用的原值证明真实握手已为1。
@@ -31,9 +31,9 @@ int main() {
     if(opened!=GlfwAdapterStatus::kOk)std::cerr<<"owned fixture adapter status="<<static_cast<int>(opened)
         <<" site="<<static_cast<int>(adapter.LastOpenRejectSite())<<"\n";
     CHECK(opened==GlfwAdapterStatus::kOk);
-    PumpAll(adapter);amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,1);
-    amclBackendInputSetActive(AMCL_BACKEND_INPUT_LWJGL2,1);
-    (void)DrainBackend(AMCL_BACKEND_INPUT_SDL3);(void)DrainBackend(AMCL_BACKEND_INPUT_LWJGL2);
+    PumpAll(adapter);cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,1);
+    cmclBackendInputSetActive(CMCL_BACKEND_INPUT_LWJGL2,1);
+    (void)DrainBackend(CMCL_BACKEND_INPUT_SDL3);(void)DrainBackend(CMCL_BACKEND_INPUT_LWJGL2);
     CHECK(!PlatformInputPhysicalRouteUsesTyped());
     CHECK(PlatformInputTextSessionBegin(300));
     CHECK(PlatformInputOwnedTextSessionMatches(300));
@@ -59,10 +59,10 @@ int main() {
     CHECK(SourceSnapshot().owners==0&&SourceSnapshot().held[1]==0&&SourceSnapshot().deferredEdges==0);
     pumpLegacy();pumpLegacy();CHECK(legacyKeys.empty()&&SourceSnapshot().owners==0);
     // 原Core scope在call前冻结；即使同数字session end/reopen，也不能借新scope。
-    AmclInputTextCoreResourceV1 original{};CHECK(amclInputOwnerReadTextResourceV1(&original)==1);
-    CHECK(PlatformInputTextSessionEnd(300));CHECK(amclInputOwnerValidateTextScopeV1(original.scope)==0);
-    CHECK(PlatformInputTextSessionBegin(300));AmclInputTextCoreResourceV1 reopened{};
-    CHECK(amclInputOwnerReadTextResourceV1(&reopened)==1&&reopened.scope!=original.scope);
+    CmclInputTextCoreResourceV1 original{};CHECK(cmclInputOwnerReadTextResourceV1(&original)==1);
+    CHECK(PlatformInputTextSessionEnd(300));CHECK(cmclInputOwnerValidateTextScopeV1(original.scope)==0);
+    CHECK(PlatformInputTextSessionBegin(300));CmclInputTextCoreResourceV1 reopened{};
+    CHECK(cmclInputOwnerReadTextResourceV1(&reopened)==1&&reopened.scope!=original.scope);
     CHECK(!SourceOwnedTextKeyTap(original,259));pumpLegacy();CHECK(legacyKeys.empty()&&SourceSnapshot().owners==0);
     // 旧lease/0号只返回NotTypedRoute；普通touch fallback仍由同一真实模态判据拒绝。
     CHECK(callOwned(299,2055,259)==static_cast<int>(PlatformInputTextKeyTapResult::NotTypedRoute));
@@ -79,7 +79,7 @@ int main() {
     PlatformInputFocusChanged(true);CHECK(!PlatformInputOwnedTextSessionMatches(302));
     pumpLegacy();CHECK(legacyKeys.empty()&&ledger.ownerCount()==0);
     CHECK(publication.ReleaseModal(modal));
-    amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,0);amclBackendInputSetActive(AMCL_BACKEND_INPUT_LWJGL2,0);
+    cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,0);cmclBackendInputSetActive(CMCL_BACKEND_INPUT_LWJGL2,0);
     CHECK(adapter.Close()==GlfwAdapterStatus::kOk);PlatformInputSurfaceDestroyed(22);
     std::cout<<"PASS real NAPI owned legacy edit crosses modal; generic touch, stale/end/abort/focus leases rejected\n";
 }

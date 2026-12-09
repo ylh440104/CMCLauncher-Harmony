@@ -11,8 +11,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
 +     * 查询失败、负值、其他后端/standalone及正常正上限都保持原先的拒绝边界。 */
 +    bool verify_zero_pixel_limit = false;
 +    if (max_pixels == 0 && max_width > 0 && max_height > 0 &&
-+        width <= max_width && height <= max_height && AMCL_GraphicsRuntimeRequired()) {
-+        const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
++        width <= max_width && height <= max_height && CMCL_GraphicsRuntimeRequired()) {
++        const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
 +        if (runtime && runtime->profile && runtime->api &&
 +            SDL_strcmp(runtime->profile, "nativegl") == 0 &&
 +            SDL_strcmp(runtime->api, "OPENGL") == 0) {

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 /// C++ 已将候选限制为本机端口；此函数再次固定 loopback，并限制读帧大小、时间和生命周期。
 #[no_mangle]
-pub extern "C" fn amcl_hdc_core_probe_port(port: i32) -> i32 {
+pub extern "C" fn cmcl_hdc_core_probe_port(port: i32) -> i32 {
     if !(1..=65535).contains(&port) { return 0; }
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(value) => value, Err(_) => return 0,
@@ -54,7 +54,7 @@ mod tests {
             let mut request = [0u8; 1024]; assert!(stream.read(&mut request).unwrap() > 0);
             stream.write_all(&reply).unwrap();
         });
-        let result = amcl_hdc_core_probe_port(port as i32); server.join().unwrap(); result
+        let result = cmcl_hdc_core_probe_port(port as i32); server.join().unwrap(); result
     }
     #[test]
     fn genuine_handshake_and_unrelated_services() {
@@ -64,7 +64,7 @@ mod tests {
         assert_eq!(serve(b"HTTP/1.1 400 Bad Request\r\n\r\n".to_vec()), 0);
         let oversized = hdc_protocol::serializer::PayloadHead { flag: *b"HW", reserve: [0;2], protocol_ver: 1, head_size: 16, data_size: 0xffff_ffff };
         assert_eq!(serve(oversized.serialize()), 0);
-        assert_eq!(amcl_hdc_core_probe_port(0), 0);
-        assert_eq!(amcl_hdc_core_probe_port(65536), 0);
+        assert_eq!(cmcl_hdc_core_probe_port(0), 0);
+        assert_eq!(cmcl_hdc_core_probe_port(65536), 0);
     }
 }

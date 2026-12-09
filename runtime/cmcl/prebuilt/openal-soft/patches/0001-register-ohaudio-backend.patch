@@ -1,4 +1,4 @@
-From: AMCL Maintainers <amcl@local>
+From: CMCL Maintainers <cmcl@local>
 Subject: [PATCH] Register OHAudio backend in OpenAL Soft
 
 Adds the OHAudio backend (HarmonyOS NEXT, API 12+) to OpenAL Soft 1.24.3:

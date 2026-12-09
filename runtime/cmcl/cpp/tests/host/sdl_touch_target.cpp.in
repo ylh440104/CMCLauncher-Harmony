@@ -11,27 +11,27 @@ using Uint64 = uint64_t;
 using Uint32 = uint32_t;
 using SDL_WindowID = Uint32; // SDL_video.h 的窗口标识，供完整桥表中的待处理光标目标使用。
 using Uint8 = uint8_t;
-struct AMCL_BackendInputEvent {};
+struct CMCL_BackendInputEvent {};
 using SDL_AtomicInt = std::atomic<int>;
 #define SDL_zero(value) std::memset(&(value), 0, sizeof(value))
 #define SDL_strlen std::strlen
 #define SDL_strncmp std::strncmp
 #define SDL_strtoull std::strtoull
-#define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
-#define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:3:"
-#define AMCL_RESOLVE_ATTEMPTS 240
-#define AMCL_BRIDGE_UNRESOLVED 0
-#define AMCL_BRIDGE_RESOLVING 1
-#define AMCL_BRIDGE_READY 2
-#define AMCL_BRIDGE_ABSENT 3
-#define AMCL_TYPED_UNRESOLVED 0
-#define AMCL_TYPED_RESOLVING 1
-#define AMCL_TYPED_READY 2
-#define AMCL_TYPED_ABSENT 3
-#define AMCL_TEXT_UNRESOLVED 0
-#define AMCL_TEXT_RESOLVING 1
-#define AMCL_TEXT_READY 2
-#define AMCL_TEXT_ABSENT 3
+#define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
+#define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:3:"
+#define CMCL_RESOLVE_ATTEMPTS 240
+#define CMCL_BRIDGE_UNRESOLVED 0
+#define CMCL_BRIDGE_RESOLVING 1
+#define CMCL_BRIDGE_READY 2
+#define CMCL_BRIDGE_ABSENT 3
+#define CMCL_TYPED_UNRESOLVED 0
+#define CMCL_TYPED_RESOLVING 1
+#define CMCL_TYPED_READY 2
+#define CMCL_TYPED_ABSENT 3
+#define CMCL_TEXT_UNRESOLVED 0
+#define CMCL_TEXT_RESOLVING 1
+#define CMCL_TEXT_READY 2
+#define CMCL_TEXT_ABSENT 3
 #define SDL_LOG_CATEGORY_INPUT 1
 #define SDL_WINDOW_VULKAN 0x1000
 #define OPENHARMONY_WINDOW_PRESENTED 1
@@ -75,7 +75,7 @@ static bool IsGrab() { return false; }
 static void Cursor(double* x, double* y) { *x = *y = 0; }
 static void Look(double, double) {}
 static uint64_t Fence() { return 99; }
-static int TypedThrough(Uint32, AMCL_BackendInputEvent*, Uint64) { return 0; }
+static int TypedThrough(Uint32, CMCL_BackendInputEvent*, Uint64) { return 0; }
 static uint64_t Peek() { return UINT64_MAX; }
 static int Through(int*, int*, int*, int*, int*, Uint64) { return 0; }
 struct Target { uint64_t logical, publication, wsi; };
@@ -100,7 +100,7 @@ static void* OPENHARMONY_HostSym(void*, const char* name) {
 }
 
 // 呈现窗口结构只承载生产发布函数实际读取的字段，真实id、Native发布代次与WSI域分别记录。
-struct SDL_WindowData { int role; void* native_xcomponent; Uint64 amcl_generation; void* native_window; };
+struct SDL_WindowData { int role; void* native_xcomponent; Uint64 cmcl_generation; void* native_window; };
 struct SDL_Window { SDL_WindowID id; SDL_WindowData* internal; Uint64 flags; };
 struct SDL_VideoData { unsigned auxiliary_present_notify; };
 struct SDL_VideoDevice { void* internal; };
@@ -117,75 +117,75 @@ static SDL_VideoDevice* SDL_GetVideoDevice() { return &video; }
 // 每例重新建立真实caller的UNRESOLVED状态，符号fallback计数不会被上一例的READY缓存吞掉。
 static void Reset() {
     descriptors.clear(); SDL_zero(host_bridge);
-    SDL_SetAtomicInt(&host_bridge_state, AMCL_BRIDGE_UNRESOLVED);
-    SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_UNRESOLVED);
-    SDL_SetAtomicInt(&host_text_state, AMCL_TEXT_UNRESOLVED);
+    SDL_SetAtomicInt(&host_bridge_state, CMCL_BRIDGE_UNRESOLVED);
+    SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_UNRESOLVED);
+    SDL_SetAtomicInt(&host_text_state, CMCL_TEXT_UNRESOLVED);
     fallbackLoads = fallbackSymbols = anonymousPresents = 0;
     targets.clear(); presents.clear(); host_presented_active = false;
     OPENHARMONY_Window = current_window = nullptr; video_data = {};
 }
 static std::string TouchDescriptor() {
-    return "AMCLSDLTOUCH:1:" + std::to_string(Address(TargetSink)) + "," + std::to_string(Address(PresentSink));
+    return "CMCLSDLTOUCH:1:" + std::to_string(Address(TargetSink)) + "," + std::to_string(Address(PresentSink));
 }
 static std::string LegacyDescriptor() {
-    return "AMCLSDLV:3:" + std::to_string(Address(Next)) + "," + std::to_string(Address(Active)) + "," +
+    return "CMCLSDLV:3:" + std::to_string(Address(Next)) + "," + std::to_string(Address(Active)) + "," +
         std::to_string(Address(AnonymousPresent)) + "," + std::to_string(Address(Grab)) + "," +
         std::to_string(Address(IsGrab)) + "," + std::to_string(Address(Cursor)) + "," + std::to_string(Address(Look));
 }
 static std::string OrderDescriptor() {
-    return "AMCLORDER:1:" + std::to_string(Address(Fence)) + "," + std::to_string(Address(TypedThrough)) + "," +
+    return "CMCLORDER:1:" + std::to_string(Address(Fence)) + "," + std::to_string(Address(TypedThrough)) + "," +
         std::to_string(Address(Peek)) + "," + std::to_string(Address(Through));
 }
 
 int main() {
     // 完整环境通道解析后不会访问任何symbol，正式尾函数调用保留真实三维输入目标。
-    Reset(); descriptors["AMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor();
-    descriptors[AMCL_SDL_BRIDGE_ENV] = LegacyDescriptor(); descriptors["AMCL_INPUT_ORDER_BRIDGE"] = OrderDescriptor();
+    Reset(); descriptors["CMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor();
+    descriptors[CMCL_SDL_BRIDGE_ENV] = LegacyDescriptor(); descriptors["CMCL_INPUT_ORDER_BRIDGE"] = OrderDescriptor();
     auto* bridge = OPENHARMONY_GetHostBridge(); CHECK(bridge && fallbackLoads == 0 && fallbackSymbols == 0);
     CHECK(bridge->SetInputTarget == TargetSink && bridge->NotifyFramePresentedForTarget == PresentSink);
     CHECK(bridge->InteractionFence == Fence && bridge->LegacyPeekOrder == Peek);
 
     // 有效新尾表、主表明确缺失时可以协商已有symbol；缺失不是损坏，不强加额外安装要求。
-    Reset(); descriptors["AMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor();
-    descriptors["AMCL_INPUT_ORDER_BRIDGE"] = OrderDescriptor();
+    Reset(); descriptors["CMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor();
+    descriptors["CMCL_INPUT_ORDER_BRIDGE"] = OrderDescriptor();
     bridge = OPENHARMONY_GetHostBridge(); CHECK(bridge && fallbackLoads == 1 && fallbackSymbols == 7);
     CHECK(bridge->SetInputTarget == TargetSink && bridge->InteractionFence == Fence);
     Reset(); bridge = OPENHARMONY_GetHostBridge(); CHECK(bridge && fallbackLoads == 1 && fallbackSymbols == 7);
     CHECK(!bridge->SetInputTarget && !bridge->NotifyFramePresentedForTarget);
 
     // parser拒绝之后真实GetHostBridge必须拒绝，不能靠全量符号供应绕过；正式表也不能残留半套尾能力。
-    const std::vector<std::string> malformed = {"", "AMCLSDLTOUCH:2:1,2", "AMCLSDLTOUCH:1:1",
-        "AMCLSDLTOUCH:1:1,2,3", "AMCLSDLTOUCH:1:0,2", "AMCLSDLTOUCH:1:-1,2",
-        "AMCLSDLTOUCH:1:18446744073709551615,2", "AMCLSDLTOUCH:1:18446744073709551616,2"};
+    const std::vector<std::string> malformed = {"", "CMCLSDLTOUCH:2:1,2", "CMCLSDLTOUCH:1:1",
+        "CMCLSDLTOUCH:1:1,2,3", "CMCLSDLTOUCH:1:0,2", "CMCLSDLTOUCH:1:-1,2",
+        "CMCLSDLTOUCH:1:18446744073709551615,2", "CMCLSDLTOUCH:1:18446744073709551616,2"};
     for (const auto& descriptor : malformed) {
-        Reset(); descriptors["AMCL_SDL_TOUCH_BRIDGE"] = descriptor;
-        descriptors[AMCL_SDL_BRIDGE_ENV] = LegacyDescriptor();
+        Reset(); descriptors["CMCL_SDL_TOUCH_BRIDGE"] = descriptor;
+        descriptors[CMCL_SDL_BRIDGE_ENV] = LegacyDescriptor();
         CHECK(!OPENHARMONY_GetHostBridge()); CHECK(fallbackLoads == 0 && fallbackSymbols == 0);
-        CHECK(SDL_GetAtomicInt(&host_bridge_state) == AMCL_BRIDGE_ABSENT);
+        CHECK(SDL_GetAtomicInt(&host_bridge_state) == CMCL_BRIDGE_ABSENT);
         CHECK(!host_bridge.SetInputTarget && !host_bridge.NotifyFramePresentedForTarget);
     }
     // 新tail完整而主表/ORDER损坏同样失败；present-invalid不允许退回旧解释。
-    Reset(); descriptors["AMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor(); descriptors[AMCL_SDL_BRIDGE_ENV] = "AMCLSDLV:2:1,2";
+    Reset(); descriptors["CMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor(); descriptors[CMCL_SDL_BRIDGE_ENV] = "CMCLSDLV:2:1,2";
     CHECK(!OPENHARMONY_GetHostBridge() && fallbackLoads == 0);
-    Reset(); descriptors["AMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor(); descriptors["AMCL_INPUT_ORDER_BRIDGE"] = "AMCLORDER:9:1,2,3,4";
+    Reset(); descriptors["CMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor(); descriptors["CMCL_INPUT_ORDER_BRIDGE"] = "CMCLORDER:9:1,2,3,4";
     CHECK(!OPENHARMONY_GetHostBridge() && fallbackLoads == 0);
 
     // 真实发布函数将SDL逻辑id与NativeWindow高位WSI身份分开；GL不伪装成WSI，退休明确发0。
-    Reset(); descriptors["AMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor(); descriptors[AMCL_SDL_BRIDGE_ENV] = LegacyDescriptor();
+    Reset(); descriptors["CMCL_SDL_TOUCH_BRIDGE"] = TouchDescriptor(); descriptors[CMCL_SDL_BRIDGE_ENV] = LegacyDescriptor();
     bridge = OPENHARMONY_GetHostBridge(); CHECK(bridge);
     SDL_WindowData data{OPENHARMONY_WINDOW_PRESENTED, nullptr, 77, reinterpret_cast<void*>(0x1234)};
     SDL_Window window{991, &data, SDL_WINDOW_VULKAN};
-    OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, &window);
+    OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, &window);
     CHECK(targets.back().logical == 991 && targets.back().publication == 77 && targets.back().wsi == (UINT64_C(1) << 63 | 0x1234));
-    window.flags = 0; OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, &window); CHECK(targets.back().wsi == 0);
-    data.native_xcomponent = reinterpret_cast<void*>(1); OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, &window);
+    window.flags = 0; OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, &window); CHECK(targets.back().wsi == 0);
+    data.native_xcomponent = reinterpret_cast<void*>(1); OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, &window);
     CHECK(targets.back().logical == 0 && targets.back().publication == 0 && targets.back().wsi == 0);
     data.native_xcomponent = nullptr;
     OPENHARMONY_Window = current_window = &window; host_presented_active = true;
-    OPENHARMONY_AMCL_NotifyFramePresented();
+    OPENHARMONY_CMCL_NotifyFramePresented();
     CHECK(presents.size() == 1 && presents.back().logical == 991 && presents.back().generation == 77 && anonymousPresents == 0);
-    host_presented_active = false; OPENHARMONY_AMCL_NotifyFramePresented(); CHECK(presents.size() == 1);
+    host_presented_active = false; OPENHARMONY_CMCL_NotifyFramePresented(); CHECK(presents.size() == 1);
     host_presented_active = true; data.role = OPENHARMONY_WINDOW_AUXILIARY_PBUFFER;
-    OPENHARMONY_AMCL_NotifyFramePresented(); CHECK(presents.size() == 1 && video_data.auxiliary_present_notify == 1);
+    OPENHARMONY_CMCL_NotifyFramePresented(); CHECK(presents.size() == 1 && video_data.auxiliary_present_notify == 1);
     std::cout << "sdl_touch_target: PASS (real parser, GetHostBridge fallback, logical/WSI publication and exact present)\n";
 }

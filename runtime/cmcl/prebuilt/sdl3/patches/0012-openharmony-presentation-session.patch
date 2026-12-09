@@ -1,24 +1,24 @@
-diff --git a/src/video/openharmony/SDL_amclpresentation.h b/src/video/openharmony/SDL_amclpresentation.h
+diff --git a/src/video/openharmony/SDL_cmclpresentation.h b/src/video/openharmony/SDL_cmclpresentation.h
 new file mode 100644
 index 000000000..90b017338
 --- /dev/null
-+++ b/src/video/openharmony/SDL_amclpresentation.h
++++ b/src/video/openharmony/SDL_cmclpresentation.h
 @@ -0,0 +1,191 @@
 +/*
-+ * AMCL embedded OpenHarmony presentation ownership.
-+ * This is an AMCL addition, not an upstream SDL implementation.
++ * CMCL embedded OpenHarmony presentation ownership.
++ * This is an CMCL addition, not an upstream SDL implementation.
 + *
-+ * Copyright (c) AMCL contributors. Distributed under SDL's zlib license.
++ * Copyright (c) CMCL contributors. Distributed under SDL's zlib license.
 + */
-+#ifndef SDL_amclpresentation_h_
-+#define SDL_amclpresentation_h_
++#ifndef SDL_cmclpresentation_h_
++#define SDL_cmclpresentation_h_
 +
 +#include <stdbool.h>
 +#include <stddef.h>
 +#include <stdint.h>
 +
-+typedef uint32_t AMCL_NativeWindowPublicationState;
-+typedef struct AMCL_NativeWindowLeaseBrokerV2
++typedef uint32_t CMCL_NativeWindowPublicationState;
++typedef struct CMCL_NativeWindowLeaseBrokerV2
 +{
 +    uint32_t abiVersion;
 +    uint32_t structSize;
@@ -27,66 +27,66 @@ index 000000000..90b017338
 +    int (*beginInputPublication)(int *, int *, uint64_t *);
 +    void (*endInputPublication)(void);
 +    uint64_t (*peekGeneration)(void);
-+    AMCL_NativeWindowPublicationState (*peekState)(void);
++    CMCL_NativeWindowPublicationState (*peekState)(void);
 +    int (*claimPresentation)(void *, uint64_t, uint32_t, uint64_t *);
 +    int (*movePresentation)(uint64_t, void *, uint64_t);
 +    int (*releasePresentation)(uint64_t);
-+} AMCL_NativeWindowLeaseBrokerV2;
++} CMCL_NativeWindowLeaseBrokerV2;
 +
-+#define AMCL_PRESENTATION_BROKER_SIZE \
-+    ((uint32_t)(offsetof(AMCL_NativeWindowLeaseBrokerV2, releasePresentation) + \
-+                sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->releasePresentation)))
++#define CMCL_PRESENTATION_BROKER_SIZE \
++    ((uint32_t)(offsetof(CMCL_NativeWindowLeaseBrokerV2, releasePresentation) + \
++                sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->releasePresentation)))
 +
-+typedef struct AMCL_PresentationSurface
++typedef struct CMCL_PresentationSurface
 +{
 +    void *surface;
 +    void *native_window;
 +    uint64_t generation;
-+} AMCL_PresentationSurface;
++} CMCL_PresentationSurface;
 +
-+typedef struct AMCL_PresentationOwner
++typedef struct CMCL_PresentationOwner
 +{
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker;
++    const CMCL_NativeWindowLeaseBrokerV2 *broker;
 +    uint64_t token;
 +    void *native_window;
 +    uint64_t generation;
 +    /* A recovery transaction may build one candidate while retaining the old
 +     * surface. Both belong to the same exclusive session. Token movement is
 +     * forbidden until every old-native-window surface has really retired. */
-+    AMCL_PresentationSurface surfaces[2];
++    CMCL_PresentationSurface surfaces[2];
 +    bool retirement_failed;
 +    uint64_t created;
 +    uint64_t destroyed;
 +    uint64_t rejected;
-+} AMCL_PresentationOwner;
++} CMCL_PresentationOwner;
 +
-+typedef void *(*AMCL_PresentationCreateFn)(void *context, void *native_window);
-+typedef bool (*AMCL_PresentationDestroyFn)(void *context, void *surface);
++typedef void *(*CMCL_PresentationCreateFn)(void *context, void *native_window);
++typedef bool (*CMCL_PresentationDestroyFn)(void *context, void *surface);
 +
-+static inline bool AMCL_PresentationBrokerValid(const AMCL_NativeWindowLeaseBrokerV2 *broker)
++static inline bool CMCL_PresentationBrokerValid(const CMCL_NativeWindowLeaseBrokerV2 *broker)
 +{
 +    return broker && broker->abiVersion == 2u &&
-+           broker->structSize >= AMCL_PRESENTATION_BROKER_SIZE &&
++           broker->structSize >= CMCL_PRESENTATION_BROKER_SIZE &&
 +           broker->peekGeneration && broker->peekState &&
 +           broker->claimPresentation && broker->movePresentation && broker->releasePresentation;
 +}
 +
-+static inline unsigned int AMCL_PresentationLive(const AMCL_PresentationOwner *owner)
++static inline unsigned int CMCL_PresentationLive(const CMCL_PresentationOwner *owner)
 +{
 +    return (owner->surfaces[0].surface != NULL ? 1u : 0u) +
 +           (owner->surfaces[1].surface != NULL ? 1u : 0u);
 +}
 +
-+static inline bool AMCL_PresentationRelease(AMCL_PresentationOwner *owner)
++static inline bool CMCL_PresentationRelease(CMCL_PresentationOwner *owner)
 +{
-+    if (AMCL_PresentationLive(owner) != 0u) {
++    if (CMCL_PresentationLive(owner) != 0u) {
 +        owner->rejected++;
 +        return false;
 +    }
 +    if (!owner->token) {
 +        return true;
 +    }
-+    if (!AMCL_PresentationBrokerValid(owner->broker) ||
++    if (!CMCL_PresentationBrokerValid(owner->broker) ||
 +        !owner->broker->releasePresentation(owner->token)) {
 +        owner->rejected++;
 +        return false;
@@ -99,13 +99,13 @@ index 000000000..90b017338
 +    return true;
 +}
 +
-+static inline void *AMCL_PresentationCreate(AMCL_PresentationOwner *owner,
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker, void *native_window,
-+    uint64_t generation, void *context, AMCL_PresentationCreateFn create)
++static inline void *CMCL_PresentationCreate(CMCL_PresentationOwner *owner,
++    const CMCL_NativeWindowLeaseBrokerV2 *broker, void *native_window,
++    uint64_t generation, void *context, CMCL_PresentationCreateFn create)
 +{
 +    if (!owner || !create || !native_window || !generation ||
-+        !AMCL_PresentationBrokerValid(broker) || owner->retirement_failed ||
-+        AMCL_PresentationLive(owner) >= 2u ||
++        !CMCL_PresentationBrokerValid(broker) || owner->retirement_failed ||
++        CMCL_PresentationLive(owner) >= 2u ||
 +        broker->peekGeneration() != generation || broker->peekState() != 1u) {
 +        if (owner) owner->rejected++;
 +        return NULL;
@@ -137,7 +137,7 @@ index 000000000..90b017338
 +        if (claimed_here) {
 +            /* No resource escaped the failed first create. A refused release
 +             * remains owned so another API cannot silently acquire it. */
-+            AMCL_PresentationRelease(owner);
++            CMCL_PresentationRelease(owner);
 +        }
 +        return NULL;
 +    }
@@ -149,8 +149,8 @@ index 000000000..90b017338
 +    return surface;
 +}
 +
-+static inline bool AMCL_PresentationRetire(AMCL_PresentationOwner *owner,
-+    void *surface, void *context, AMCL_PresentationDestroyFn destroy)
++static inline bool CMCL_PresentationRetire(CMCL_PresentationOwner *owner,
++    void *surface, void *context, CMCL_PresentationDestroyFn destroy)
 +{
 +    if (!surface) return true;
 +    if (!owner || !owner->token || !destroy) return false;
@@ -171,11 +171,11 @@ index 000000000..90b017338
 +    return false;
 +}
 +
-+static inline bool AMCL_PresentationMove(AMCL_PresentationOwner *owner,
++static inline bool CMCL_PresentationMove(CMCL_PresentationOwner *owner,
 +    void *native_window, uint64_t generation)
 +{
 +    if (!owner || !owner->token || !native_window || !generation ||
-+        !AMCL_PresentationBrokerValid(owner->broker) || owner->retirement_failed) return false;
++        !CMCL_PresentationBrokerValid(owner->broker) || owner->retirement_failed) return false;
 +    for (unsigned int i = 0; i < 2u; ++i) {
 +        if (owner->surfaces[i].surface && owner->surfaces[i].native_window != native_window) {
 +            owner->rejected++;
@@ -195,16 +195,16 @@ index 000000000..90b017338
 +}
 +
 +#endif
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index cce9787b8..81661b2c8 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
-@@ -2549,21 +2549,6 @@ void OPENHARMONY_AMCL_QuitMouse(void)
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
+@@ -2549,21 +2549,6 @@ void OPENHARMONY_CMCL_QuitMouse(void)
  // reference operation back in that owner image.
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_ENV "AMCL_NATIVE_WINDOW_LEASE_BROKER"
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION 2u
--typedef unsigned int AMCL_NativeWindowPublicationState;
--typedef struct AMCL_NativeWindowLeaseBrokerV2
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_ENV "CMCL_NATIVE_WINDOW_LEASE_BROKER"
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION 2u
+-typedef unsigned int CMCL_NativeWindowPublicationState;
+-typedef struct CMCL_NativeWindowLeaseBrokerV2
 -{
 -    Uint32 abiVersion;
 -    Uint32 structSize;
@@ -216,39 +216,39 @@ index cce9787b8..81661b2c8 100644
 -                                 Uint64 *outGeneration);
 -    void (*endInputPublication)(void);
 -    Uint64 (*peekGeneration)(void);
--    AMCL_NativeWindowPublicationState (*peekState)(void);
--} AMCL_NativeWindowLeaseBrokerV2;
+-    CMCL_NativeWindowPublicationState (*peekState)(void);
+-} CMCL_NativeWindowLeaseBrokerV2;
 
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE \
-     ((Uint32)(offsetof(AMCL_NativeWindowLeaseBrokerV2, endInputPublication) + \
-@@ -2588,8 +2573,10 @@ SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_core_layout,
-                             offsetof(AMCL_NativeWindowLeaseBrokerV2, endInputPublication) +
-                                 sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication));
- SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_tail_layout,
--                        AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ==
-+                        AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE <=
-                             sizeof(AMCL_NativeWindowLeaseBrokerV2));
-+SDL_COMPILE_TIME_ASSERT(amcl_presentation_broker_tail_layout,
-+                        AMCL_PRESENTATION_BROKER_SIZE == sizeof(AMCL_NativeWindowLeaseBrokerV2));
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE \
+     ((Uint32)(offsetof(CMCL_NativeWindowLeaseBrokerV2, endInputPublication) + \
+@@ -2588,8 +2573,10 @@ SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_core_layout,
+                             offsetof(CMCL_NativeWindowLeaseBrokerV2, endInputPublication) +
+                                 sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication));
+ SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_tail_layout,
+-                        CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ==
++                        CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE <=
+                             sizeof(CMCL_NativeWindowLeaseBrokerV2));
++SDL_COMPILE_TIME_ASSERT(cmcl_presentation_broker_tail_layout,
++                        CMCL_PRESENTATION_BROKER_SIZE == sizeof(CMCL_NativeWindowLeaseBrokerV2));
 
- static bool OPENHARMONY_AMCL_BrokerDescriptorValid(
-     const AMCL_NativeWindowLeaseBrokerV2 *broker)
-@@ -2823,6 +2810,119 @@ void OPENHARMONY_AMCL_ReleaseNativeWindowLease(SDL_WindowData *data)
+ static bool OPENHARMONY_CMCL_BrokerDescriptorValid(
+     const CMCL_NativeWindowLeaseBrokerV2 *broker)
+@@ -2823,6 +2810,119 @@ void OPENHARMONY_CMCL_ReleaseNativeWindowLease(SDL_WindowData *data)
      data->native_window_lease_generation = 0;
  }
 
 +
-+static bool OPENHARMONY_AMCL_PresentationFailure(SDL_WindowData *data, const char *operation)
++static bool OPENHARMONY_CMCL_PresentationFailure(SDL_WindowData *data, const char *operation)
 +{
-+    SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
-+    SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
++    SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
++    SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
 +    if (videodata) {
 +        videodata->renderer_fatal = true;
 +    }
 +    SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 +                 "OPENHARMONY_PRESENTATION event=fatal operation=%s token=%" SDL_PRIu64 " live=%u",
 +                 operation, data ? data->presentation.token : 0,
-+                 data ? AMCL_PresentationLive(&data->presentation) : 0);
++                 data ? CMCL_PresentationLive(&data->presentation) : 0);
 +    return SDL_SetError("OpenHarmony presentation ownership failure: %s", operation);
 +}
 +
@@ -259,13 +259,13 @@ index cce9787b8..81661b2c8 100644
 +    SDL_Window *window;
 +} OPENHARMONY_PresentationCreateContext;
 +
-+static void *OPENHARMONY_AMCL_CreateSurfaceCallback(void *context, void *native_window)
++static void *OPENHARMONY_CMCL_CreateSurfaceCallback(void *context, void *native_window)
 +{
 +    OPENHARMONY_PresentationCreateContext *create = context;
 +    return SDL_EGL_CreateSurface(create->device, create->window, (NativeWindowType)native_window);
 +}
 +
-+static bool OPENHARMONY_AMCL_DestroySurfaceCallback(void *context, void *surface)
++static bool OPENHARMONY_CMCL_DestroySurfaceCallback(void *context, void *surface)
 +{
 +    SDL_VideoDevice *_this = context;
 +    if (!_this || !_this->egl_data || !_this->egl_data->eglDestroySurface) {
@@ -279,7 +279,7 @@ index cce9787b8..81661b2c8 100644
 +}
 +#endif
 +
-+SDL_EGLSurface OPENHARMONY_AMCL_CreatePresentedSurface(SDL_VideoDevice *_this,
++SDL_EGLSurface OPENHARMONY_CMCL_CreatePresentedSurface(SDL_VideoDevice *_this,
 +    SDL_Window *window, SDL_WindowData *data, const SDL_WindowData *candidate)
 +{
 +#ifdef SDL_VIDEO_OPENGL_EGL
@@ -288,14 +288,14 @@ index cce9787b8..81661b2c8 100644
 +        return NULL;
 +    }
 +    if (data->native_xcomponent) {
-+        /* Standalone SDL owns its XComponent; it has no AMCL host broker. */
++        /* Standalone SDL owns its XComponent; it has no CMCL host broker. */
 +        return SDL_EGL_CreateSurface(_this, window, (NativeWindowType)candidate->native_window);
 +    }
 +    OPENHARMONY_PresentationCreateContext context = { _this, window };
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker = candidate->native_window_lease_broker;
-+    const SDL_EGLSurface surface = AMCL_PresentationCreate(&data->presentation, broker,
++    const CMCL_NativeWindowLeaseBrokerV2 *broker = candidate->native_window_lease_broker;
++    const SDL_EGLSurface surface = CMCL_PresentationCreate(&data->presentation, broker,
 +        candidate->native_window, candidate->native_window_lease_generation,
-+        &context, OPENHARMONY_AMCL_CreateSurfaceCallback);
++        &context, OPENHARMONY_CMCL_CreateSurfaceCallback);
 +    if (!surface) {
 +        SDL_SetError("OpenHarmony: presented GL surface creation or ownership claim failed");
 +    }
@@ -309,16 +309,16 @@ index cce9787b8..81661b2c8 100644
 +#endif
 +}
 +
-+bool OPENHARMONY_AMCL_RetirePresentedSurface(SDL_VideoDevice *_this,
++bool OPENHARMONY_CMCL_RetirePresentedSurface(SDL_VideoDevice *_this,
 +    SDL_WindowData *data, SDL_EGLSurface surface)
 +{
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +    if (!surface) return true;
 +    const bool retired = data->native_xcomponent
-+        ? OPENHARMONY_AMCL_DestroySurfaceCallback(_this, surface)
-+        : AMCL_PresentationRetire(&data->presentation, surface, _this,
-+                                  OPENHARMONY_AMCL_DestroySurfaceCallback);
-+    return retired ? true : OPENHARMONY_AMCL_PresentationFailure(data, "surface-retirement");
++        ? OPENHARMONY_CMCL_DestroySurfaceCallback(_this, surface)
++        : CMCL_PresentationRetire(&data->presentation, surface, _this,
++                                  OPENHARMONY_CMCL_DestroySurfaceCallback);
++    return retired ? true : OPENHARMONY_CMCL_PresentationFailure(data, "surface-retirement");
 +#else
 +    (void)_this;
 +    (void)data;
@@ -326,23 +326,23 @@ index cce9787b8..81661b2c8 100644
 +#endif
 +}
 +
-+bool OPENHARMONY_AMCL_MovePresentation(SDL_WindowData *data, void *native_window, Uint64 generation)
++bool OPENHARMONY_CMCL_MovePresentation(SDL_WindowData *data, void *native_window, Uint64 generation)
 +{
 +    if (data->native_xcomponent) return true;
 +    /* The same session can retain old and candidate resources while preparing
 +     * a transaction, but cannot move its token until old resources retire. */
-+    if (!AMCL_PresentationMove(&data->presentation, native_window, generation)) {
++    if (!CMCL_PresentationMove(&data->presentation, native_window, generation)) {
 +        return SDL_SetError("OpenHarmony: presentation generation changed during recovery");
 +    }
 +    return true;
 +}
 +
-+bool OPENHARMONY_AMCL_ReleasePresentation(SDL_WindowData *data)
++bool OPENHARMONY_CMCL_ReleasePresentation(SDL_WindowData *data)
 +{
 +    if (!data || !data->presentation.token) return true;
 +    const Uint64 token = data->presentation.token;
-+    if (!AMCL_PresentationRelease(&data->presentation)) {
-+        return OPENHARMONY_AMCL_PresentationFailure(data, "token-release-before-retirement");
++    if (!CMCL_PresentationRelease(&data->presentation)) {
++        return OPENHARMONY_CMCL_PresentationFailure(data, "token-release-before-retirement");
 +    }
 +    SDL_LogInfo(SDL_LOG_CATEGORY_VIDEO,
 +                "OPENHARMONY_PRESENTATION event=release token=%" SDL_PRIu64
@@ -350,112 +350,112 @@ index cce9787b8..81661b2c8 100644
 +                token, data->presentation.created, data->presentation.destroyed, data->presentation.rejected);
 +    return true;
 +}
- Uint64 OPENHARMONY_AMCL_PeekNativeWindowGeneration(void)
+ Uint64 OPENHARMONY_CMCL_PeekNativeWindowGeneration(void)
  {
-     const AMCL_NativeWindowLeaseBrokerV2 *broker =
-@@ -3035,6 +3135,50 @@ static void OPENHARMONY_AMCL_CommitCurrentCache(SDL_VideoDevice *_this,
+     const CMCL_NativeWindowLeaseBrokerV2 *broker =
+@@ -3035,6 +3135,50 @@ static void OPENHARMONY_CMCL_CommitCurrentCache(SDL_VideoDevice *_this,
 
- static bool OPENHARMONY_AMCL_IsContextLostError(EGLint error);
+ static bool OPENHARMONY_CMCL_IsContextLostError(EGLint error);
 
 +
-+static void OPENHARMONY_AMCL_PreserveRecoveryCandidate(SDL_WindowData *data,
++static void OPENHARMONY_CMCL_PreserveRecoveryCandidate(SDL_WindowData *data,
 +    const SDL_WindowData *candidate, int width, int height, Uint64 generation,
 +    bool owns_new_reference)
 +{
-+    const bool already_pending = data->amcl_pending_lease_owned &&
-+        data->amcl_pending_native_window == candidate->native_window &&
-+        data->amcl_pending_lease_broker == candidate->native_window_lease_broker &&
-+        data->amcl_pending_generation == generation;
++    const bool already_pending = data->cmcl_pending_lease_owned &&
++        data->cmcl_pending_native_window == candidate->native_window &&
++        data->cmcl_pending_lease_broker == candidate->native_window_lease_broker &&
++        data->cmcl_pending_generation == generation;
 +    if (owns_new_reference && !already_pending) {
-+        OPENHARMONY_AMCL_StorePendingLease(data, candidate, width, height, generation, true);
++        OPENHARMONY_CMCL_StorePendingLease(data, candidate, width, height, generation, true);
 +    }
 +}
 +
-+static bool OPENHARMONY_AMCL_AbortRecovery(SDL_WindowData *data,
++static bool OPENHARMONY_CMCL_AbortRecovery(SDL_WindowData *data,
 +    const SDL_WindowData *candidate, int width, int height, Uint64 generation,
 +    bool owns_new_reference, const char *operation)
 +{
-+    OPENHARMONY_AMCL_PreserveRecoveryCandidate(data, candidate, width, height, generation, owns_new_reference);
++    OPENHARMONY_CMCL_PreserveRecoveryCandidate(data, candidate, width, height, generation, owns_new_reference);
 +    data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+    data->amcl_surface_suspended = true;
-+    data->amcl_recovery_in_progress = false;
-+    OPENHARMONY_AMCL_PresentationFailure(data, operation);
-+    OPENHARMONY_AMCL_SetPresentedActive(false);
++    data->cmcl_surface_suspended = true;
++    data->cmcl_recovery_in_progress = false;
++    OPENHARMONY_CMCL_PresentationFailure(data, operation);
++    OPENHARMONY_CMCL_SetPresentedActive(false);
 +    return false;
 +}
 +
 +/* Failed driver retirement retains both the resource record and its candidate
 + * reference. A transient failed create can retry; an unretired driver resource
 + * requires process teardown and must never release the exclusive token. */
-+static bool OPENHARMONY_AMCL_RetireRecoverySurface(SDL_VideoDevice *_this,
++static bool OPENHARMONY_CMCL_RetireRecoverySurface(SDL_VideoDevice *_this,
 +    SDL_WindowData *data, EGLSurface surface, const SDL_WindowData *candidate,
 +    int width, int height, Uint64 generation, bool owns_new_reference, bool from_pending)
 +{
-+    if (OPENHARMONY_AMCL_RetirePresentedSurface(_this, data, surface)) return true;
++    if (OPENHARMONY_CMCL_RetirePresentedSurface(_this, data, surface)) return true;
 +    if (owns_new_reference && !from_pending) {
-+        OPENHARMONY_AMCL_PreserveRecoveryCandidate(data, candidate, width, height, generation, true);
++        OPENHARMONY_CMCL_PreserveRecoveryCandidate(data, candidate, width, height, generation, true);
 +    }
 +    data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+    data->amcl_surface_suspended = true;
-+    data->amcl_recovery_in_progress = false;
-+    OPENHARMONY_AMCL_SetPresentedActive(false);
++    data->cmcl_surface_suspended = true;
++    data->cmcl_recovery_in_progress = false;
++    OPENHARMONY_CMCL_SetPresentedActive(false);
 +    return false;
 +}
- static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
                                                 SDL_Window *window,
                                                 SDL_WindowData *data,
-@@ -3219,8 +3363,21 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
-             OPENHARMONY_AMCL_SetPresentedActive(false);
+@@ -3219,8 +3363,21 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+             OPENHARMONY_CMCL_SetPresentedActive(false);
              return false;
          }
 -        /* Same NativeWindow, new publication: the BufferQueue remains valid;
 -         * transfer the newly acquired lease and only update geometry. */
 +        /* Same NativeWindow, new publication: no surface retirement is needed
 +         * for the metadata-only atomic token move. */
-+        if (!OPENHARMONY_AMCL_MovePresentation(data, candidate.native_window, generation)) {
++        if (!OPENHARMONY_CMCL_MovePresentation(data, candidate.native_window, generation)) {
 +            if (candidate_from_pending) {
-+                OPENHARMONY_AMCL_ReleasePendingLease(data);
++                OPENHARMONY_CMCL_ReleasePendingLease(data);
 +            } else if (owns_new_reference) {
-+                OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
++                OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
 +            }
 +            data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+            data->amcl_surface_suspended = true;
-+            data->amcl_recovery_in_progress = false;
-+            OPENHARMONY_AMCL_SetPresentedActive(false);
++            data->cmcl_surface_suspended = true;
++            data->cmcl_recovery_in_progress = false;
++            OPENHARMONY_CMCL_SetPresentedActive(false);
 +            return false;
 +        }
 +        /* Transfer the reference only after the session owns this generation. */
          SDL_WindowData old = *data;
          data->native_window = candidate.native_window;
          data->native_window_lease_broker = candidate.native_window_lease_broker;
-@@ -3280,8 +3437,7 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+@@ -3280,8 +3437,7 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
          /* A different NativeWindow can own a second EGLSurface while the old
           * one remains valid. Prove create+bind+interval first, then commit and
           * retire old resources. */
 -        new_surface = SDL_EGL_CreateSurface(
 -            _this, window, (NativeWindowType)candidate.native_window);
-+        new_surface = OPENHARMONY_AMCL_CreatePresentedSurface(_this, window, data, &candidate);
++        new_surface = OPENHARMONY_CMCL_CreatePresentedSurface(_this, window, data, &candidate);
          EGLint bind_error = EGL_SUCCESS;
          const bool bind_ok =
              new_surface != EGL_NO_SURFACE &&
-@@ -3289,7 +3445,10 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+@@ -3289,7 +3445,10 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
                                           &bind_error);
          if (!bind_ok) {
              if (new_surface != EGL_NO_SURFACE) {
 -                SDL_EGL_DestroySurface(_this, new_surface);
-+                if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
++                if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
 +                        width, height, generation, owns_new_reference, candidate_from_pending)) {
 +                    return false;
 +                }
              }
              if (owns_new_reference && !candidate_from_pending) {
-                 OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
-@@ -3347,14 +3506,16 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
-             OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
+                 OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
+@@ -3347,14 +3506,16 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+             OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
          }
          if (old_surface != EGL_NO_SURFACE) {
 -            SDL_EGL_DestroySurface(_this, old_surface);
-+            if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, old_surface, &candidate,
++            if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, old_surface, &candidate,
 +                    width, height, generation, owns_new_reference, candidate_from_pending)) {
 +                return false;
 +            }
@@ -466,67 +466,67 @@ index cce9787b8..81661b2c8 100644
                                 NULL);
 -        new_surface = SDL_EGL_CreateSurface(
 -            _this, window, (NativeWindowType)candidate.native_window);
-+        new_surface = OPENHARMONY_AMCL_CreatePresentedSurface(_this, window, data, &candidate);
++        new_surface = OPENHARMONY_CMCL_CreatePresentedSurface(_this, window, data, &candidate);
          EGLint bind_error = EGL_SUCCESS;
          const bool bind_ok =
              new_surface != EGL_NO_SURFACE &&
-@@ -3362,7 +3523,10 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+@@ -3362,7 +3523,10 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
                                           &bind_error);
          if (!bind_ok) {
              if (new_surface != EGL_NO_SURFACE) {
 -                SDL_EGL_DestroySurface(_this, new_surface);
-+                if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
++                if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
 +                        width, height, generation, owns_new_reference, candidate_from_pending)) {
 +                    return false;
 +                }
              }
              if (previous_window && previous_window != window) {
-                 OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window,
-@@ -3403,16 +3567,23 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+                 OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window,
+@@ -3403,16 +3567,23 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
          if (previous_window == window) {
              /* `new_surface` is current and the old same-pointer surface was
               * already retired; unbind before destroying the new one. */
 -            if (SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
--                OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
+-                OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
 +            if (!SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
-+                return OPENHARMONY_AMCL_AbortRecovery(data, &candidate, width, height, generation,
++                return OPENHARMONY_CMCL_AbortRecovery(data, &candidate, width, height, generation,
 +                    owns_new_reference, "rollback-unbind");
              }
-+            OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
++            OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
              data->is_current = false;
          } else {
--            OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window,
+-            OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window,
 -                                                   context);
-+            if (!OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window, context)) {
-+                return OPENHARMONY_AMCL_AbortRecovery(data, &candidate, width, height, generation,
++            if (!OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window, context)) {
++                return OPENHARMONY_CMCL_AbortRecovery(data, &candidate, width, height, generation,
 +                    owns_new_reference, "rollback-restore");
 +            }
              data->is_current = false;
          }
 -        SDL_EGL_DestroySurface(_this, new_surface);
-+        if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
++        if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
 +                width, height, generation, owns_new_reference, candidate_from_pending)) {
 +            return false;
 +        }
          if (!different_pointer) {
              data->egl_surface = EGL_NO_SURFACE;
              SDL_SetPointerProperty(SDL_GetWindowProperties(window),
-@@ -3443,18 +3614,25 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+@@ -3443,18 +3614,25 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
      if (!committed_publication || committed_generation != generation ||
-         committed_state != AMCL_NATIVE_WINDOW_PUBLICATION_READY) {
+         committed_state != CMCL_NATIVE_WINDOW_PUBLICATION_READY) {
          if (previous_window == window) {
 -            if (SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
--                OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
+-                OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
 +            if (!SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
-+                return OPENHARMONY_AMCL_AbortRecovery(data, &candidate, width, height, generation,
++                return OPENHARMONY_CMCL_AbortRecovery(data, &candidate, width, height, generation,
 +                    owns_new_reference, "rollback-unbind");
              }
-+            OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
++            OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
          } else {
--            OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window,
+-            OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window,
 -                                                   context);
-+            if (!OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window, context)) {
-+                return OPENHARMONY_AMCL_AbortRecovery(data, &candidate, width, height, generation,
++            if (!OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window, context)) {
++                return OPENHARMONY_CMCL_AbortRecovery(data, &candidate, width, height, generation,
 +                    owns_new_reference, "rollback-restore");
 +            }
          }
@@ -535,14 +535,14 @@ index cce9787b8..81661b2c8 100644
           * so its WindowData must not continue to claim current ownership. */
          data->is_current = false;
 -        SDL_EGL_DestroySurface(_this, new_surface);
-+        if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
++        if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
 +                width, height, generation, owns_new_reference, candidate_from_pending)) {
 +            return false;
 +        }
          if (different_pointer && owns_new_reference && !candidate_from_pending) {
-             OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
+             OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
          } else if (!different_pointer &&
-@@ -3475,6 +3653,40 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+@@ -3475,6 +3653,40 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
          return false;
      }
 
@@ -550,81 +550,81 @@ index cce9787b8..81661b2c8 100644
 +     * exclusively owned while retiring the old driver resource, then move it
 +     * atomically before publishing the new generation. */
 +    if (different_pointer && old_surface != EGL_NO_SURFACE) {
-+        if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, old_surface, &candidate,
++        if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, old_surface, &candidate,
 +                width, height, generation, owns_new_reference, candidate_from_pending)) {
 +            return false;
 +        }
 +    }
 +    data->egl_surface = EGL_NO_SURFACE;
-+    if (!OPENHARMONY_AMCL_MovePresentation(data, candidate.native_window, generation)) {
++    if (!OPENHARMONY_CMCL_MovePresentation(data, candidate.native_window, generation)) {
 +        if (previous_window == window) {
 +            if (!SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
-+                return OPENHARMONY_AMCL_AbortRecovery(data, &candidate, width, height, generation, owns_new_reference, "move-rollback-unbind");
++                return OPENHARMONY_CMCL_AbortRecovery(data, &candidate, width, height, generation, owns_new_reference, "move-rollback-unbind");
 +            }
-+            OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
-+        } else if (!OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window, context)) {
-+            return OPENHARMONY_AMCL_AbortRecovery(data, &candidate, width, height, generation, owns_new_reference, "move-rollback-restore");
++            OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
++        } else if (!OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window, context)) {
++            return OPENHARMONY_CMCL_AbortRecovery(data, &candidate, width, height, generation, owns_new_reference, "move-rollback-restore");
 +        }
 +        data->is_current = false;
-+        if (!OPENHARMONY_AMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
++        if (!OPENHARMONY_CMCL_RetireRecoverySurface(_this, data, new_surface, &candidate,
 +                width, height, generation, owns_new_reference, candidate_from_pending)) {
 +            return false;
 +        }
 +        if (owns_new_reference && !candidate_from_pending) {
-+            OPENHARMONY_AMCL_PreserveRecoveryCandidate(data, &candidate, width, height, generation, true);
++            OPENHARMONY_CMCL_PreserveRecoveryCandidate(data, &candidate, width, height, generation, true);
 +        }
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        data->amcl_recovery_in_progress = false;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        data->cmcl_surface_suspended = true;
++        data->cmcl_recovery_in_progress = false;
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +
      data->native_window = candidate.native_window;
      data->native_window_lease_broker = candidate.native_window_lease_broker;
      data->native_window_lease_owned = candidate.native_window_lease_owned;
-@@ -3497,14 +3709,7 @@ static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
+@@ -3497,14 +3709,7 @@ static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
      const bool geometry_changed = window->w != width || window->h != height;
-     OPENHARMONY_AMCL_CommitGeometry(window, data, width, height);
+     OPENHARMONY_CMCL_CommitGeometry(window, data, width, height);
 
 -    if (different_pointer) {
 -        if (old_surface != EGL_NO_SURFACE) {
 -            SDL_EGL_DestroySurface(_this, old_surface);
 -        }
 -        if (owns_new_reference) {
--            OPENHARMONY_AMCL_ReleaseNativeWindowLease(&old_lease);
+-            OPENHARMONY_CMCL_ReleaseNativeWindowLease(&old_lease);
 -        }
 -    } else if (owns_new_reference) {
 +    if (owns_new_reference) {
-         OPENHARMONY_AMCL_ReleaseNativeWindowLease(&old_lease);
+         OPENHARMONY_CMCL_ReleaseNativeWindowLease(&old_lease);
      }
-     data->amcl_pending_native_window = NULL;
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.h b/src/video/openharmony/SDL_openharmonyamcl.h
+     data->cmcl_pending_native_window = NULL;
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.h b/src/video/openharmony/SDL_openharmonycmcl.h
 index 681674d27..184546e8d 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.h
-+++ b/src/video/openharmony/SDL_openharmonyamcl.h
-@@ -76,6 +76,15 @@ extern bool OPENHARMONY_AMCL_AcquireNativeWindowLease(struct SDL_WindowData *dat
+--- a/src/video/openharmony/SDL_openharmonycmcl.h
++++ b/src/video/openharmony/SDL_openharmonycmcl.h
+@@ -76,6 +76,15 @@ extern bool OPENHARMONY_CMCL_AcquireNativeWindowLease(struct SDL_WindowData *dat
                                                         Uint64 *generation);
- extern void OPENHARMONY_AMCL_ReleaseNativeWindowLease(struct SDL_WindowData *data);
- extern void OPENHARMONY_AMCL_ReleasePendingNativeWindowLease(struct SDL_WindowData *data);
+ extern void OPENHARMONY_CMCL_ReleaseNativeWindowLease(struct SDL_WindowData *data);
+ extern void OPENHARMONY_CMCL_ReleasePendingNativeWindowLease(struct SDL_WindowData *data);
 +/* Presented OpenGL resources use the host presentation tail; auxiliary and
 + * Vulkan windows never call these creation/retirement helpers. */
-+extern SDL_EGLSurface OPENHARMONY_AMCL_CreatePresentedSurface(struct SDL_VideoDevice *_this,
++extern SDL_EGLSurface OPENHARMONY_CMCL_CreatePresentedSurface(struct SDL_VideoDevice *_this,
 +    SDL_Window *window, struct SDL_WindowData *data, const struct SDL_WindowData *candidate);
-+extern bool OPENHARMONY_AMCL_RetirePresentedSurface(struct SDL_VideoDevice *_this,
++extern bool OPENHARMONY_CMCL_RetirePresentedSurface(struct SDL_VideoDevice *_this,
 +    struct SDL_WindowData *data, SDL_EGLSurface surface);
-+extern bool OPENHARMONY_AMCL_MovePresentation(struct SDL_WindowData *data,
++extern bool OPENHARMONY_CMCL_MovePresentation(struct SDL_WindowData *data,
 +    void *native_window, Uint64 generation);
-+extern bool OPENHARMONY_AMCL_ReleasePresentation(struct SDL_WindowData *data);
- extern Uint64 OPENHARMONY_AMCL_PeekNativeWindowGeneration(void);
- extern unsigned int OPENHARMONY_AMCL_PeekNativeWindowState(void);
- extern bool OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++extern bool OPENHARMONY_CMCL_ReleasePresentation(struct SDL_WindowData *data);
+ extern Uint64 OPENHARMONY_CMCL_PeekNativeWindowGeneration(void);
+ extern unsigned int OPENHARMONY_CMCL_PeekNativeWindowState(void);
+ extern bool OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmony/SDL_openharmonywindow.c
 index 3ba86bfc3..7ff8707a5 100644
 --- a/src/video/openharmony/SDL_openharmonywindow.c
 +++ b/src/video/openharmony/SDL_openharmonywindow.c
 @@ -335,8 +335,8 @@ bool OPENHARMONY_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Pr
-     data->amcl_generation = generation;
+     data->cmcl_generation = generation;
      window->x = 0;
      window->y = 0;
 -    /* Do not create an EGL surface for a Vulkan window: the native window is
@@ -640,7 +640,7 @@ index 3ba86bfc3..7ff8707a5 100644
          }
 -        data->egl_surface = SDL_EGL_CreateSurface(_this, window,
 -                                                  (NativeWindowType)data->native_window);
-+        data->egl_surface = OPENHARMONY_AMCL_CreatePresentedSurface(_this, window, data, data);
++        data->egl_surface = OPENHARMONY_CMCL_CreatePresentedSurface(_this, window, data, data);
          if (data->egl_surface == EGL_NO_SURFACE) {
              const EGLint egl_error = _this->egl_data->eglGetError();
              SDL_EGL_SetErrorEx("OpenHarmony: unable to create presented window surface",
@@ -648,27 +648,27 @@ index 3ba86bfc3..7ff8707a5 100644
                           (unsigned int)window->id,
                           videodata->pinned_egl_config_id,
                           generation, (unsigned int)egl_error);
-+            if (!OPENHARMONY_AMCL_ReleasePresentation(data)) {
++            if (!OPENHARMONY_CMCL_ReleasePresentation(data)) {
 +                return false; /* Retain the token and reference until the required process restart. */
 +            }
-             OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
+             OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
              OPENHARMONY_GLES_ResetPolicyIfUnused(_this);
              SDL_free(data);
 @@ -380,10 +382,15 @@ bool OPENHARMONY_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Pr
-          published_state != AMCL_NATIVE_WINDOW_PUBLICATION_READY)) {
+          published_state != CMCL_NATIVE_WINDOW_PUBLICATION_READY)) {
  #ifdef SDL_VIDEO_OPENGL_EGL
          if (data->egl_surface != EGL_NO_SURFACE) {
 -            SDL_EGL_DestroySurface(_this, data->egl_surface);
-+            if (!OPENHARMONY_AMCL_RetirePresentedSurface(_this, data, data->egl_surface)) {
++            if (!OPENHARMONY_CMCL_RetirePresentedSurface(_this, data, data->egl_surface)) {
 +                return false; /* Driver still owns the resource; do not release its lease or token. */
 +            }
              data->egl_surface = EGL_NO_SURFACE;
          }
  #endif
-+        if (!OPENHARMONY_AMCL_ReleasePresentation(data)) {
++        if (!OPENHARMONY_CMCL_ReleasePresentation(data)) {
 +            return false;
 +        }
-         OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
+         OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
  #ifdef SDL_VIDEO_OPENGL_EGL
          if (window->flags & SDL_WINDOW_OPENGL) {
 @@ -1023,11 +1030,22 @@ void OPENHARMONY_DestroyWindow(SDL_VideoDevice *_this, SDL_Window *window)
@@ -677,7 +677,7 @@ index 3ba86bfc3..7ff8707a5 100644
      if (data->egl_surface != EGL_NO_SURFACE) {
 -        SDL_EGL_DestroySurface(_this, data->egl_surface);
 +        if (role == OPENHARMONY_WINDOW_PRESENTED) {
-+            if (!OPENHARMONY_AMCL_RetirePresentedSurface(_this, data, data->egl_surface)) {
++            if (!OPENHARMONY_CMCL_RetirePresentedSurface(_this, data, data->egl_surface)) {
 +                window->internal = NULL;
 +                return; /* Keep the driver resource, lease and token together until process exit. */
 +            }
@@ -688,13 +688,13 @@ index 3ba86bfc3..7ff8707a5 100644
      }
  #endif
 
-+    if (role == OPENHARMONY_WINDOW_PRESENTED && !OPENHARMONY_AMCL_ReleasePresentation(data)) {
++    if (role == OPENHARMONY_WINDOW_PRESENTED && !OPENHARMONY_CMCL_ReleasePresentation(data)) {
 +        window->internal = NULL;
 +        return;
 +    }
-     OPENHARMONY_AMCL_ReleasePendingNativeWindowLease(data);
+     OPENHARMONY_CMCL_ReleasePendingNativeWindowLease(data);
      if (role == OPENHARMONY_WINDOW_PRESENTED) {
-         OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
+         OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
 diff --git a/src/video/openharmony/SDL_openharmonywindow.h b/src/video/openharmony/SDL_openharmonywindow.h
 index 781a3c292..ffb81560c 100644
 --- a/src/video/openharmony/SDL_openharmonywindow.h
@@ -703,7 +703,7 @@ index 781a3c292..ffb81560c 100644
 
  #include "../../core/openharmony/SDL_openharmony.h"
  #include "../SDL_egl_c.h"
-+#include "SDL_amclpresentation.h"
++#include "SDL_cmclpresentation.h"
 
  extern bool OPENHARMONY_GetDisplayModes(SDL_VideoDevice *_this, SDL_VideoDisplay *display);
  extern bool OPENHARMONY_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_PropertiesID create_props);
@@ -712,7 +712,7 @@ index 781a3c292..ffb81560c 100644
      bool native_window_lease_owned;
      Uint64 native_window_lease_generation;
 +    /* Logical presented GL session. Lease copies never own or release this token. */
-+    AMCL_PresentationOwner presentation;
-     void *amcl_pending_native_window;
-     const void *amcl_pending_lease_broker;
-     bool amcl_pending_lease_owned;
++    CMCL_PresentationOwner presentation;
+     void *cmcl_pending_native_window;
+     const void *cmcl_pending_lease_broker;
+     bool cmcl_pending_lease_owned;

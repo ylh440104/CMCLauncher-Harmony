@@ -1,4 +1,4 @@
-From: AMCL <LZZLHY>
+From: CMCL <LZZLHY>
 Date: 2026-06-24
 Subject: [PATCH] osmesa: 用 SHA1 build-id（zink disk_cache 要求 20 字节）
 

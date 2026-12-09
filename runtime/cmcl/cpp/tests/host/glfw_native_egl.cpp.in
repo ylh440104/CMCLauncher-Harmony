@@ -31,7 +31,7 @@ static std::vector<GLFWwindow*> g_windows;
 static void (*g_errorCallback)(int, const char*) = nullptr;
 static bool restarted = false, hasRuntime = true;
 bool glfwGraphicsRestartRequired() { return restarted; }
-namespace amcl::graphics {
+namespace cmcl::graphics {
 struct TestRuntime {
     struct { bool ready = true; } egl;
     void* contextOperations = reinterpret_cast<void*>(1);
@@ -60,7 +60,7 @@ int main() {
     second.surface = reinterpret_cast<void*>(23); second.config = reinterpret_cast<void*>(24);
     g_windows = { &first, &second };
     g_nativeEglContextCreated = true;
-    amcl::graphics::runtime.initializedDisplay = first.display;
+    cmcl::graphics::runtime.initializedDisplay = first.display;
     // fixture 故意没有 current TLS 或 eglGetCurrent* 函数：查询应只返回指定活窗口的资源身份。
     assert(glfwGetEGLDisplay() == first.display);
     assert(glfwGetEGLContext(&second) == second.context);
@@ -100,9 +100,9 @@ int main() {
     // 系统/MG 末窗后 display 仍由 owner 保持；本查询不能把窗口表为空当成 terminate。
     assert(g_windows.empty() && glfwGetEGLDisplay() == first.display);
     // MobileGL 的最后跨前端 context 真实 terminate 后，owner 读值为空，禁止回旧缓存。
-    amcl::graphics::runtime.initializedDisplay = nullptr;
+    cmcl::graphics::runtime.initializedDisplay = nullptr;
     assert(glfwGetEGLDisplay() == nullptr);
-    amcl::graphics::runtime.initializedDisplay = first.display;
+    cmcl::graphics::runtime.initializedDisplay = first.display;
     // terminate 后未 init 必须标准报错；重新 init 未交付本轮 context 时不可借旧轮或SDL的display。
     g_initialized = 0; g_nativeEglContextCreated = false;
     assert(glfwGetEGLDisplay() == nullptr && glfwGetError(nullptr) == GLFW_NOT_INITIALIZED);

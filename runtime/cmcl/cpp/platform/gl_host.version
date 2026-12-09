@@ -1,4 +1,4 @@
-AMCL_GL_HOST {
+CMCL_GL_HOST {
     global:
         gl[A-Z]*;
         egl[A-Z]*;
@@ -8,7 +8,7 @@ AMCL_GL_HOST {
         mg_multidraw_bench_progress;
         mg_multidraw_bench_run;
         mg_glMultiDraw*;
-        amclGlHost*;
+        cmclGlHost*;
         glfwDependencyProbeGetProc;
     local: *;
 };

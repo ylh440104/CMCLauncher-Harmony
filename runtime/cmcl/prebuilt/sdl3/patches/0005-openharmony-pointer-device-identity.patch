@@ -1,29 +1,29 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index d6d960436..ebff98721 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -156,11 +156,18 @@
- #define AMCL_BACKEND_EVENT_FOCUS 5u
- #define AMCL_BACKEND_EVENT_CAPTURE 6u
- #define AMCL_BACKEND_EVENT_RELATIVE 7u
-+#define AMCL_BACKEND_EVENT_DEVICE 8u
- #define AMCL_BACKEND_EVENT_ABI_VERSION 1u
- #define AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW (1u << 0)
- #define AMCL_BACKEND_RELATIVE_FLAG_MASK AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
- #define AMCL_CAPTURE_REASON_NONE 0u
- #define AMCL_CAPTURE_REASON_GRANTED 1u
-+#define AMCL_DEVICE_ADDED 1
-+#define AMCL_DEVICE_REMOVED 2
-+#define AMCL_DEVICE_CLASS_UNKNOWN 0u
-+#define AMCL_DEVICE_CLASS_MOUSE 1u
-+#define AMCL_DEVICE_CLASS_TOUCHPAD 2u
-+#define AMCL_DEVICE_CAP_MASK 0xffu
- #define AMCL_BACKEND_ACTION_UP 3u
- #define AMCL_BACKEND_ACTION_DOWN 1u
- #define AMCL_BACKEND_ACTION_REPEAT 2u
+ #define CMCL_BACKEND_EVENT_FOCUS 5u
+ #define CMCL_BACKEND_EVENT_CAPTURE 6u
+ #define CMCL_BACKEND_EVENT_RELATIVE 7u
++#define CMCL_BACKEND_EVENT_DEVICE 8u
+ #define CMCL_BACKEND_EVENT_ABI_VERSION 1u
+ #define CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW (1u << 0)
+ #define CMCL_BACKEND_RELATIVE_FLAG_MASK CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
+ #define CMCL_CAPTURE_REASON_NONE 0u
+ #define CMCL_CAPTURE_REASON_GRANTED 1u
++#define CMCL_DEVICE_ADDED 1
++#define CMCL_DEVICE_REMOVED 2
++#define CMCL_DEVICE_CLASS_UNKNOWN 0u
++#define CMCL_DEVICE_CLASS_MOUSE 1u
++#define CMCL_DEVICE_CLASS_TOUCHPAD 2u
++#define CMCL_DEVICE_CAP_MASK 0xffu
+ #define CMCL_BACKEND_ACTION_UP 3u
+ #define CMCL_BACKEND_ACTION_DOWN 1u
+ #define CMCL_BACKEND_ACTION_REPEAT 2u
 @@ -191,6 +198,27 @@ typedef struct
- SDL_COMPILE_TIME_ASSERT(amcl_backend_event_size,
-                         sizeof(AMCL_BackendInputEvent) == 64);
+ SDL_COMPILE_TIME_ASSERT(cmcl_backend_event_size,
+                         sizeof(CMCL_BackendInputEvent) == 64);
 
 +/* SDL reserves MouseID 1 for its compatibility/default device. OpenHarmony
 + * event ids are positive signed 32-bit values, so +1 is an injective mapping
@@ -35,9 +35,9 @@ index d6d960436..ebff98721 100644
 +}
 +
 +static bool OPENHARMONY_ValidPointerIdentity(
-+    const AMCL_BackendInputEvent *event, bool require_device)
++    const CMCL_BackendInputEvent *event, bool require_device)
 +{
-+    if (event->resetReason > AMCL_DEVICE_CLASS_TOUCHPAD) {
++    if (event->resetReason > CMCL_DEVICE_CLASS_TOUCHPAD) {
 +        return false;
 +    }
 +    if (require_device && event->deviceId == 0) {
@@ -49,16 +49,16 @@ index d6d960436..ebff98721 100644
  /* The typed function ABI has no out-buffer length parameter: the producer
   * writes the v1 envelope directly into the caller's storage.  Consequently a
   * producer with a different version/size must be rejected before any payload
-@@ -232,6 +260,8 @@ static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
-             } else if (event->action != AMCL_BACKEND_ACTION_DOWN &&
-                        event->action != AMCL_BACKEND_ACTION_UP) {
+@@ -232,6 +260,8 @@ static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
+             } else if (event->action != CMCL_BACKEND_ACTION_DOWN &&
+                        event->action != CMCL_BACKEND_ACTION_UP) {
                  reason = "button-action";
 +            } else if (!OPENHARMONY_ValidPointerIdentity(event, false)) {
 +                reason = "button-identity";
              }
              break;
 
-@@ -239,6 +269,8 @@ static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
+@@ -239,6 +269,8 @@ static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
              if (isnan(event->wheelX) || isinf(event->wheelX) ||
                  isnan(event->wheelY) || isinf(event->wheelY)) {
                  reason = "wheel-nonfinite";
@@ -67,19 +67,19 @@ index d6d960436..ebff98721 100644
              }
              break;
 
-@@ -273,6 +305,18 @@ static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
+@@ -273,6 +305,18 @@ static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
                  reason = "relative-nonfinite";
-             } else if ((event->modifiers & ~AMCL_BACKEND_RELATIVE_FLAG_MASK) != 0u) {
+             } else if ((event->modifiers & ~CMCL_BACKEND_RELATIVE_FLAG_MASK) != 0u) {
                  reason = "relative-flags";
 +            } else if (!OPENHARMONY_ValidPointerIdentity(event, false)) {
 +                reason = "relative-identity";
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_DEVICE:
-+            if ((event->code != AMCL_DEVICE_ADDED &&
-+                 event->code != AMCL_DEVICE_REMOVED) ||
-+                (event->modifiers & ~AMCL_DEVICE_CAP_MASK) != 0u) {
++        case CMCL_BACKEND_EVENT_DEVICE:
++            if ((event->code != CMCL_DEVICE_ADDED &&
++                 event->code != CMCL_DEVICE_REMOVED) ||
++                (event->modifiers & ~CMCL_DEVICE_CAP_MASK) != 0u) {
 +                reason = "device-value";
 +            } else if (!OPENHARMONY_ValidPointerIdentity(event, true)) {
 +                reason = "device-identity";
@@ -87,16 +87,16 @@ index d6d960436..ebff98721 100644
              break;
 
 @@ -1264,7 +1308,7 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
-         case AMCL_BACKEND_EVENT_BUTTON:
+         case CMCL_BACKEND_EVENT_BUTTON:
              if (input_window) {
                  SDL_SendMouseButton(event.monotonicTimeNs, input_window,
 -                                    SDL_DEFAULT_MOUSE_ID, (Uint8)event.code,
 +                                    OPENHARMONY_MouseIDFromHost(event.deviceId), (Uint8)event.code,
-                                     event.action != AMCL_BACKEND_ACTION_UP);
+                                     event.action != CMCL_BACKEND_ACTION_UP);
              }
              break;
 @@ -1272,10 +1316,10 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
-         case AMCL_BACKEND_EVENT_WHEEL:
+         case CMCL_BACKEND_EVENT_WHEEL:
              if (input_window) {
                  // Float straight through: the host deliberately does not
                  // quantise on this channel, because "one detent" is a GLFW
@@ -108,7 +108,7 @@ index d6d960436..ebff98721 100644
              }
              break;
 @@ -1306,13 +1350,32 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
-         case AMCL_BACKEND_EVENT_RELATIVE:
+         case CMCL_BACKEND_EVENT_RELATIVE:
              if (host_capture_requested && host_capture_active &&
                  SDL_GetRelativeMouseMode() &&
                  (event.wheelX != 0.0f || event.wheelY != 0.0f)) {
@@ -119,14 +119,14 @@ index d6d960436..ebff98721 100644
              }
              break;
 
-+        case AMCL_BACKEND_EVENT_DEVICE: {
++        case CMCL_BACKEND_EVENT_DEVICE: {
 +            const SDL_MouseID mouse_id =
 +                OPENHARMONY_MouseIDFromHost(event.deviceId);
-+            if (event.code == AMCL_DEVICE_ADDED) {
++            if (event.code == CMCL_DEVICE_ADDED) {
 +                const char *name =
-+                    event.resetReason == AMCL_DEVICE_CLASS_TOUCHPAD
++                    event.resetReason == CMCL_DEVICE_CLASS_TOUCHPAD
 +                        ? "OpenHarmony Touchpad"
-+                        : (event.resetReason == AMCL_DEVICE_CLASS_MOUSE
++                        : (event.resetReason == CMCL_DEVICE_CLASS_MOUSE
 +                               ? "OpenHarmony Mouse"
 +                               : "OpenHarmony Pointer");
 +                SDL_AddMouse(mouse_id, name);

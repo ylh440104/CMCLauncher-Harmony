@@ -1,5 +1,5 @@
 /** 由 scripts/generate-jdk-font-resources.mjs 从现役字体资源生成，不手改字节。 */
-static constexpr char kFontsConfCacheToken[] = "@AMCL_FONT_CACHE_DIR@";
+static constexpr char kFontsConfCacheToken[] = "@CMCL_FONT_CACHE_DIR@";
 [[maybe_unused]] static constexpr char kFontsConfSha[] = "70cb2c784e3c252a5984b44dfa04cab0eaf6f774646f6e9165114786af76dc1f";
 static constexpr unsigned char kFontsConf[] = {
     60, 63, 120, 109, 108, 32, 118, 101, 114, 115, 105, 111, 110, 61, 34, 49, 46, 48, 34, 63, 62, 10, 60, 33,

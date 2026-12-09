@@ -11,7 +11,7 @@ static void switch_grab(int enabled)
 {
     sourceSdkMode(enabled); grabbing = enabled != 0;
 }
-static Uint64 touch_claim(AmclEnqueueMenuWarpV1 enqueue, void *request)
+static Uint64 touch_claim(CmclEnqueueMenuWarpV1 enqueue, void *request)
 {
     return allow_touch ? enqueue(request) : 0;
 }
@@ -63,17 +63,17 @@ static int relevant_events(SDL_Event *events, int capacity)
 
 int main(void)
 {
-    const AmclInputHostApiV1 *core = amclInputGetHostApiV1();
-    CHECK(amclInputHostDescriptorPublishV1(core) == 0);
-    amclControlDeliveryPublishV1();
-    amclLookExecutionPublishV1();
-    amclSourceControlPublishV1();
-    CHECK(amclSourceControlPrepareV1() == 1);
+    const CmclInputHostApiV1 *core = cmclInputGetHostApiV1();
+    CHECK(cmclInputHostDescriptorPublishV1(core) == 0);
+    cmclControlDeliveryPublishV1();
+    cmclLookExecutionPublishV1();
+    cmclSourceControlPublishV1();
+    CHECK(cmclSourceControlPrepareV1() == 1);
     Uint64 session = 0;
     CHECK(core->beginSession(&session) == 0 && core->publishFocus(1) == 0);
-    AmclInputSurfacePayload surface = {0};
+    CmclInputSurfacePayload surface = {0};
     surface.active = 1; surface.widthPx = 640; surface.heightPx = 480; surface.density = 1;
-    surface.validFields = AMCL_INPUT_SURFACE_FIELD_ALL; surface.publicationGeneration = 1;
+    surface.validFields = CMCL_INPUT_SURFACE_FIELD_ALL; surface.publicationGeneration = 1;
     CHECK(core->publishSurface(&surface) == 0);
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     CHECK(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS));
@@ -81,20 +81,20 @@ int main(void)
     CHECK(activeWindow && SDL_SetWindowPosition(activeWindow, 75, 53));
     SDL_SetKeyboardFocus(activeWindow);
     SDL_SetMouseFocus(activeWindow);
-  AmclInputEvent context;SDL_zero(context);context.header.abiVersion=1;context.header.structSize=sizeof(context);
-  context.header.eventType=AMCL_INPUT_EVENT_SURFACE_CONTEXT_CHANGED;context.header.source=AMCL_INPUT_SOURCE_SYNTHETIC;
+  CmclInputEvent context;SDL_zero(context);context.header.abiVersion=1;context.header.structSize=sizeof(context);
+  context.header.eventType=CMCL_INPUT_EVENT_SURFACE_CONTEXT_CHANGED;context.header.source=CMCL_INPUT_SOURCE_SYNTHETIC;
   context.payload.surfaceContext.generation=1;context.payload.surfaceContext.windowId=activeWindow->id;context.payload.surfaceContext.displayId=1;
   context.payload.surfaceContext.widthPx=640;context.payload.surfaceContext.heightPx=480;context.payload.surfaceContext.density=1;
-  context.payload.surfaceContext.validFields=AMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
-    AMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|AMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
+  context.payload.surfaceContext.validFields=CMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
+    CMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|CMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
   CHECK(core->submitEvent(&context)==0);
     CHECK(sourceSdkBind() == 1);
     sourceSdkActivate();
     sourceSdkMode(0);
-    CHECK(amclControlDeliveryBindSessionV1(1) == 0);
-    CHECK(amclLookExecutionGetPortV1()->bindSession(1) == 0);
+    CHECK(cmclControlDeliveryBindSessionV1(1) == 0);
+    CHECK(cmclLookExecutionGetPortV1()->bindSession(1) == 0);
     CHECK(OPENHARMONY_ControlReady(activeWindow->id));
-    amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,1);
+    cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,1);
     OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
     sourceSdkWarpSetup(activeWindow->id);
     inputBridge_setCarriedMenuWarpClaimV1(touch_claim);
@@ -146,7 +146,7 @@ int main(void)
         /* 对应 Gui.setScreen 在 init 返回时立即 resync，期间没有普通 pump。 */
         check_position(91, 111);
         CHECK(echo_count == 1);
-        AmclCommittedMenuCursorV1 committed = {0};
+        CmclCommittedMenuCursorV1 committed = {0};
         committed.structSize = sizeof(committed);
         CHECK(inputBridge_getCommittedMenuCursorV1(&committed) && committed.x == 91 &&
               committed.y == 111 && committed.logicalTarget == activeWindow->id);

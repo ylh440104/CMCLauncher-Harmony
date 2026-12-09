@@ -16,8 +16,8 @@ void reset() {
     lookX=lookY=0; clockNs+=1000000000; hapticCalls=0;
 }
 // 固定样本只构造协议合法控件，haptic开启使无意义重按能够被观察；判定全部留在生产函数。
-AmclCtrlEntry button(const char* id,int key,float x,float y=100) {
-    AmclCtrlEntry e{}; std::strcpy(e.id,id); e.kind=0; e.keyOrMouse=key;
+CmclCtrlEntry button(const char* id,int key,float x,float y=100) {
+    CmclCtrlEntry e{}; std::strcpy(e.id,id); e.kind=0; e.keyOrMouse=key;
     e.x=x; e.y=y; e.w=e.h=100; e.hitSlop=16; e.haptic=1; return e;
 }
 
@@ -87,7 +87,7 @@ int main() {
     // 连滑到已存在但空闲的按钮runtime也属于新gesture，必须采纳新反馈，不仅修普通DOWN。
     auto feedbackSwipeA=button("feedback-swipe-a",65,100),feedbackSwipeB=button("feedback-swipe-b",66,300);
     feedbackSwipeA.swipeGroup=feedbackSwipeB.swipeGroup=1;
-    AmclCtrlEntry feedbackSwipe[]{feedbackSwipeA,feedbackSwipeB};
+    CmclCtrlEntry feedbackSwipe[]{feedbackSwipeA,feedbackSwipeB};
     CHECK(ohos_set_control_schema_v3(feedbackSwipe,2,1000,1000,1,.18f,3,&config)>0);
     touch(0,0,350,150); touch(1,0,350,150); CHECK(hapticCalls==1);
     feedbackSwipe[1].haptic=0; CHECK(ohos_set_control_schema_v3(feedbackSwipe,2,1000,1000,1,.18f,3,&config)>0);
@@ -98,7 +98,7 @@ int main() {
     auto joy=button("joy",0,100,300); joy.kind=1; joy.w=joy.h=200;
     auto attack=button("attack",-1,600); auto drawer=button("drawer",0,800); drawer.handledBy=1; drawer.hitSlop=0;
     auto child=drawer; std::strcpy(child.id,"child"); child.y=210;
-    AmclCtrlEntry closed[]{joy,attack,drawer},opened[]{joy,attack,drawer,child};
+    CmclCtrlEntry closed[]{joy,attack,drawer},opened[]{joy,attack,drawer,child};
     auto generation=ohos_set_control_schema_v3(closed,3,1000,1000,1,.18f,3,&config); CHECK(generation>0);
     touch(0,0,200,400); touch(2,0,200,320); touch(0,1,650,150);
     CHECK(ledger.isHeld({OutputKind::Key,87})&&ledger.isHeld({OutputKind::Mouse,0}));
@@ -107,16 +107,16 @@ int main() {
     CHECK(ohos_set_control_schema_v3(opened,4,1000,1000,1,.18f,3,&config)>generation);
     CHECK(s_schemaFingers[0].role==SCHEMA_FINGER_JOYSTICK&&s_schemaFingers[1].role==SCHEMA_FINGER_BUTTON);
     CHECK(count(OutputKind::Key,87,0)==0&&count(OutputKind::Mouse,0,0)==0);
-    AmclCtrlEntry reordered[]{child,drawer,attack,joy}; reordered[2].keys[5]=99;
+    CmclCtrlEntry reordered[]{child,drawer,attack,joy}; reordered[2].keys[5]=99;
     CHECK(ohos_set_control_schema_v3(reordered,4,1000,1000,1,.18f,3,&config)>0);
     touch(2,0,200,310); touch(2,1,652,150);
     CHECK(ledger.isHeld({OutputKind::Key,87})&&ledger.isHeld({OutputKind::Mouse,0}));
     // 删除攻击仅退休攻击；继续MOVE/迟到UP不能复活旧输出或误击新表同位置控件。
-    AmclCtrlEntry remaining[]{joy,drawer};
+    CmclCtrlEntry remaining[]{joy,drawer};
     CHECK(ohos_set_control_schema_v3(remaining,2,1000,1000,1,.18f,3,&config)>0);
     CHECK(ledger.isHeld({OutputKind::Key,87})&&!ledger.isHeld({OutputKind::Mouse,0}));
     CHECK(s_schemaFingers[0].role==SCHEMA_FINGER_JOYSTICK&&s_schemaFingers[1].role==SCHEMA_FINGER_NONE);
-    attack.keyOrMouse=66; AmclCtrlEntry remapped[]{joy,attack,drawer};
+    attack.keyOrMouse=66; CmclCtrlEntry remapped[]{joy,attack,drawer};
     CHECK(ohos_set_control_schema_v3(remapped,3,1000,1000,1,.18f,3,&config)>0);
     touch(2,1,650,150); touch(1,1,650,150); CHECK(count(OutputKind::Key,66,1)==0);
     touch(0,1,650,150); CHECK(ledger.isHeld({OutputKind::Key,66})); touch(1,1,650,150); touch(1,0,200,310);
@@ -126,7 +126,7 @@ int main() {
     // 两指共享同按钮owner时，UI更新不能拆开引用；只允许末指UP产生最终RELEASE。
     reset(); attack.keyOrMouse=65;
     CHECK(ohos_set_control_schema_v3(&attack,1,1000,1000,1,.18f,3,&config)>0);
-    touch(0,0,650,150); touch(0,1,652,150); AmclCtrlEntry sharedUi[]{attack,child};
+    touch(0,0,650,150); touch(0,1,652,150); CmclCtrlEntry sharedUi[]{attack,child};
     CHECK(ohos_set_control_schema_v3(sharedUi,2,1000,1000,1,.18f,3,&config)>0);
     touch(1,0,650,150); CHECK(ledger.isHeld({OutputKind::Key,65})&&count(OutputKind::Key,65,0)==0);
     touch(1,1,652,150); CHECK(!ledger.isHeld({OutputKind::Key,65})&&count(OutputKind::Key,65,0)==1);
@@ -134,7 +134,7 @@ int main() {
     // 未变toggle与长按期限保持；改一个控件的绑定必须释放旧输出而保留另一长按。
     reset(); auto toggle=button("toggle",65,100); toggle.trigger=1;
     auto longKey=button("long",66,300); longKey.trigger=3;
-    AmclCtrlEntry keys[]{toggle,longKey},withUi[]{toggle,longKey,child};
+    CmclCtrlEntry keys[]{toggle,longKey},withUi[]{toggle,longKey,child};
     CHECK(ohos_set_control_schema_v3(keys,2,1000,1000,1,.18f,3,&config)>0);
     touch(0,0,150,150); touch(1,0,150,150); touch(0,1,350,150);
     const auto deadline=s_schemaButtons["long"].longDeadlineNs;
@@ -155,8 +155,8 @@ int main() {
     CHECK(ohos_set_control_schema_v3(&joy,1,1000,1000,1,.18f,3,&config)>0);
     touch(0,0,200,400); touch(2,0,200,260); touch(1,0,200,260);
     CHECK(!s_touchJoystick.Locked()&&!ledger.isHeld({OutputKind::Key,87}));
-    const auto gamepadOwner=SourceAcquireControl({AMCL_INPUT_SOURCE_GAMEPAD,1,"fixture:gamepad-preserve"},{{OutputKind::Key,87}});
-    CHECK(gamepadOwner!=0);AmclCtrlEntry joyUi[]{joy,child};
+    const auto gamepadOwner=SourceAcquireControl({CMCL_INPUT_SOURCE_GAMEPAD,1,"fixture:gamepad-preserve"},{{OutputKind::Key,87}});
+    CHECK(gamepadOwner!=0);CmclCtrlEntry joyUi[]{joy,child};
     CHECK(ohos_set_control_schema_v3(joyUi,2,1000,1000,1,.18f,3,&config)>0);
     CHECK(!s_touchJoystick.Locked()&&!ledger.owns(OWNER_SCHEMA_WASD,{OutputKind::Key,87}));
     CHECK(ohos_set_control_schema_v3(&child,1,1000,1000,1,.18f,3,&config)>0);
@@ -169,7 +169,7 @@ int main() {
     CHECK(ohos_set_control_schema_v3(&hotbar,1,1000,1000,1,.18f,3,&config)>0);
     touch(0,0,500,500); touch(0,1,130,610); const auto holdDeadline=s_schemaFingers[1].deadlineNs;
     s_menuTouch.Event(TouchPhase::Down,2,400,400,clockNs,emitMenuInteraction); CHECK(s_menuTouch.Active());
-    AmclCtrlEntry hotUi[]{hotbar,child};
+    CmclCtrlEntry hotUi[]{hotbar,child};
     CHECK(ohos_set_control_schema_v3(hotUi,2,1000,1000,1,.18f,3,&config)>0);
     CHECK(s_menuTouch.Active()&&s_schemaFingers[0].role==SCHEMA_FINGER_LOOK&&s_schemaFingers[1].deadlineNs==holdDeadline);
     touch(2,0,520,500); CHECK(lookX==20);
@@ -193,7 +193,7 @@ int main() {
     touch(0,0,92,150); for(int i=0;i<6;++i) touch(2,0,92+(i%2),150);
     CHECK(count(OutputKind::Key,65,1)==1&&count(OutputKind::Key,65,0)==0&&hapticCalls==1);
     touch(1,0,92,150); CHECK(count(OutputKind::Key,65,0)==1&&ledger.ownerCount()==0);
-    reset(); auto b=button("b",66,205); b.swipeGroup=1; AmclCtrlEntry neighbors[]{a,b};
+    reset(); auto b=button("b",66,205); b.swipeGroup=1; CmclCtrlEntry neighbors[]{a,b};
     CHECK(ohos_set_control_schema_v3(neighbors,2,1000,1000,1,.18f,3,&config)>0);
     touch(0,0,150,150); touch(2,0,210,150); // B视觉矩形在A扩张带内，必须仍能精确接力。
     CHECK(!ledger.isHeld({OutputKind::Key,65})&&ledger.isHeld({OutputKind::Key,66})&&hapticCalls==2);

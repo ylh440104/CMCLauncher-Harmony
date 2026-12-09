@@ -8,7 +8,7 @@ index 6f5d2a6..888967b 100755
  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 -set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/lib)
 +if(NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY)
-+    # AMCL 受控构建把库输出到外置编译树，保持锁定源码可逐字复验；未指定时沿用上游默认目录。
++    # CMCL 受控构建把库输出到外置编译树，保持锁定源码可逐字复验；未指定时沿用上游默认目录。
 +    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/lib)
 +endif()
  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/lib)

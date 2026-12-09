@@ -1,8 +1,8 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -1,257 +1,259 @@
- #include "SDL_amcldesktop.h"
+ #include "SDL_cmcldesktop.h"
  /*
    Simple DirectMedia Layer
    Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -66,12 +66,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // ----------------
  // The host cursor snapshot is the legacy fallback and the menu-absolute owner.
  // Once the typed backend channel is ready, grabbed relative motion arrives as a
- // dedicated AMCL_BACKEND_EVENT_RELATIVE record and must not also be derived
+ // dedicated CMCL_BACKEND_EVENT_RELATIVE record and must not also be derived
  // from the accumulated host cursor. Normal/menu mode continues to consume the
  // absolute snapshot. Every owner transition invalidates the legacy baseline so
  // the first fallback sample can never bridge two coordinate spaces.
  
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
  #include "SDL_openharmonywindow.h"
  #include "SDL_openharmonyvideo.h"
  #include "SDL_openharmonyopengl.h"
@@ -80,7 +80,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  #include "../../events/SDL_keyboard_c.h"
  #include "../../events/SDL_mouse_c.h"
 +#include "control_delivery_client.h"
-+#include "../../SDL_amclinputcontrol_c.h"
++#include "../../SDL_cmclinputcontrol_c.h"
  #include "../../events/SDL_windowevents_c.h"
  
  #include <dlfcn.h>
@@ -108,7 +108,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // for poll-style dispatch. We attach to the poll-style cursor rather than
  // adding a third.
  //
- // AMCLSDLV:3 gives SDL a dedicated read cursor and keeps menu-pointer transactions
+ // CMCLSDLV:3 gives SDL a dedicated read cursor and keeps menu-pointer transactions
  // intact until the SDL-specific host adapter has applied its present barrier. In
  // v1 the host folded DOWN into PRESS immediately; because this backend had already
  // sampled the cursor, Minecraft received PRESS(oldX, oldY) and MOTION(newX, newY)
@@ -121,26 +121,26 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // than a theoretical one. If those paths ever need to coexist, the fix is to
  // add a dedicated read cursor on the host side and switch the symbol looked up
  // below; nothing else here changes.
- #define AMCL_EVENT_CHAR         1000
- #define AMCL_EVENT_CHAR_MODS    1001
- #define AMCL_EVENT_KEY          1005
- #define AMCL_EVENT_MOUSE_BUTTON 1006
- #define AMCL_EVENT_SCROLL       1007
- #define AMCL_EVENT_MENU_POINTER 1008
- #define AMCL_EVENT_INPUT_RESET  1009
- #define AMCL_EVENT_CURSOR_POSITION 1010
- #define AMCL_MENU_POINTER_MOVE   0
- #define AMCL_MENU_POINTER_DOWN   1
- #define AMCL_MENU_POINTER_UP     2
- #define AMCL_MENU_POINTER_CANCEL 3
+ #define CMCL_EVENT_CHAR         1000
+ #define CMCL_EVENT_CHAR_MODS    1001
+ #define CMCL_EVENT_KEY          1005
+ #define CMCL_EVENT_MOUSE_BUTTON 1006
+ #define CMCL_EVENT_SCROLL       1007
+ #define CMCL_EVENT_MENU_POINTER 1008
+ #define CMCL_EVENT_INPUT_RESET  1009
+ #define CMCL_EVENT_CURSOR_POSITION 1010
+ #define CMCL_MENU_POINTER_MOVE   0
+ #define CMCL_MENU_POINTER_DOWN   1
+ #define CMCL_MENU_POINTER_UP     2
+ #define CMCL_MENU_POINTER_CANCEL 3
  
  // GLFW action / button values (stable ABI constants, safe to hardcode).
- #define AMCL_GLFW_RELEASE 0
- #define AMCL_GLFW_PRESS   1
+ #define CMCL_GLFW_RELEASE 0
+ #define CMCL_GLFW_PRESS   1
  
  // Upper bound on events drained per pump. The ring is bounded, but a runaway
  // producer should degrade frame pacing rather than wedge the main loop.
- #define AMCL_PUMP_BUDGET 4096
+ #define CMCL_PUMP_BUDGET 4096
  
  // ---------------------------------------------------------------------------
  // Preferred channel: host events that are already SDL-encoded
@@ -154,67 +154,67 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // present. Both channels stay wired: the legacy one is the fallback for hosts
  // that predate this.
  //
- // ⚠️ This struct mirrors the host's AmclBackendInputEvent byte for byte. The
+ // ⚠️ This struct mirrors the host's CmclBackendInputEvent byte for byte. The
  // host asserts sizeof == 64 on its side; the SDL_COMPILE_TIME_ASSERT below is
  // the matching half. A silent layout drift here would read a neighbouring field
  // as a key code, so it must fail to compile rather than misbehave at runtime.
- #define AMCL_BACKEND_EVENT_KEY 1u
- #define AMCL_BACKEND_EVENT_BUTTON 2u
- #define AMCL_BACKEND_EVENT_WHEEL 3u
- #define AMCL_BACKEND_EVENT_RESET 4u
- #define AMCL_BACKEND_EVENT_FOCUS 5u
- #define AMCL_BACKEND_EVENT_CAPTURE 6u
- #define AMCL_BACKEND_EVENT_RELATIVE 7u
- #define AMCL_BACKEND_EVENT_DEVICE 8u
- #define AMCL_BACKEND_EVENT_SURFACE_CONTEXT 9u
- #define AMCL_BACKEND_EVENT_TEXT_SESSION 10u
- #define AMCL_BACKEND_EVENT_TEXT_COMMIT 11u
- #define AMCL_BACKEND_EVENT_TEXT_EDITING 12u
- #define AMCL_BACKEND_EVENT_TEXT_CANDIDATES 13u
- #define AMCL_BACKEND_EVENT_TEXT_SELECTION 14u
- #define AMCL_BACKEND_ID_SDL3 3u
- /* The AMCL_BackendInputEvent envelope remains fixed at 64 bytes; text payload
+ #define CMCL_BACKEND_EVENT_KEY 1u
+ #define CMCL_BACKEND_EVENT_BUTTON 2u
+ #define CMCL_BACKEND_EVENT_WHEEL 3u
+ #define CMCL_BACKEND_EVENT_RESET 4u
+ #define CMCL_BACKEND_EVENT_FOCUS 5u
+ #define CMCL_BACKEND_EVENT_CAPTURE 6u
+ #define CMCL_BACKEND_EVENT_RELATIVE 7u
+ #define CMCL_BACKEND_EVENT_DEVICE 8u
+ #define CMCL_BACKEND_EVENT_SURFACE_CONTEXT 9u
+ #define CMCL_BACKEND_EVENT_TEXT_SESSION 10u
+ #define CMCL_BACKEND_EVENT_TEXT_COMMIT 11u
+ #define CMCL_BACKEND_EVENT_TEXT_EDITING 12u
+ #define CMCL_BACKEND_EVENT_TEXT_CANDIDATES 13u
+ #define CMCL_BACKEND_EVENT_TEXT_SELECTION 14u
+ #define CMCL_BACKEND_ID_SDL3 3u
+ /* The CMCL_BackendInputEvent envelope remains fixed at 64 bytes; text payload
   * bytes live in the independent owned-packet descriptor below. */
- #define AMCL_BACKEND_EVENT_ABI_VERSION 1u
- #define AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW (1u << 0)
- #define AMCL_BACKEND_RELATIVE_FLAG_MASK AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
- #define AMCL_CAPTURE_REASON_NONE 0u
- #define AMCL_CAPTURE_REASON_GRANTED 1u
- #define AMCL_CAPTURE_REASON_MAX 8u
- #define AMCL_DEVICE_ADDED 1
- #define AMCL_DEVICE_REMOVED 2
- #define AMCL_DEVICE_CLASS_UNKNOWN 0u
- #define AMCL_DEVICE_CLASS_MOUSE 1u
- #define AMCL_DEVICE_CLASS_TOUCHPAD 2u
- #define AMCL_DEVICE_CAP_MASK 0xffu
- #define AMCL_SURFACE_CONTEXT_FIELD_WINDOW (1u << 0)
- #define AMCL_SURFACE_CONTEXT_FIELD_DISPLAY (1u << 1)
- #define AMCL_SURFACE_CONTEXT_FIELD_RECT (1u << 2)
- #define AMCL_SURFACE_CONTEXT_FIELD_DENSITY (1u << 3)
- #define AMCL_SURFACE_CONTEXT_FIELD_TRANSFORM (1u << 4)
- #define AMCL_SURFACE_CONTEXT_FIELD_REFRESH_RATE (1u << 5)
- #define AMCL_SURFACE_CONTEXT_FIELD_ALL 0x3fu
- #define AMCL_RELATIVE_DISABLE_NONE 0u
- #define AMCL_RELATIVE_DISABLE_FOCUS_LOST 1u
- #define AMCL_RELATIVE_DISABLE_CAPTURE_LOST 2u
- #define AMCL_BACKEND_ACTION_UP 3u
- #define AMCL_BACKEND_ACTION_DOWN 1u
- #define AMCL_BACKEND_ACTION_REPEAT 2u
- #define AMCL_BACKEND_RESULT_EVENT 1
- #define AMCL_BACKEND_RESULT_EMPTY 0
- #define AMCL_BACKEND_RESULT_ABI_ERROR (-2)
- #define AMCL_BACKEND_RESULT_UNAVAILABLE (-3)
- #define AMCL_BACKEND_RESULT_NOT_READY (-4)
- #define AMCL_BACKEND_RESULT_BUFFER_TOO_SMALL (-5)
- #define AMCL_BACKEND_RESULT_NOT_FOUND (-6)
- #define AMCL_BACKEND_RESULT_MALFORMED (-7)
- #define AMCL_TEXT_SESSION_STARTED 1u
- #define AMCL_TEXT_SESSION_ENDED 2u
- #define AMCL_TEXT_SESSION_ABORTED 3u
- #define AMCL_TEXT_SESSION_REASON_MAX 5u
- #define AMCL_TEXT_MAX_SCALARS 4096u
- #define AMCL_TEXT_MAX_ITEMS 64u
- #define AMCL_TEXT_MAX_BLOB_BYTES 16644u
+ #define CMCL_BACKEND_EVENT_ABI_VERSION 1u
+ #define CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW (1u << 0)
+ #define CMCL_BACKEND_RELATIVE_FLAG_MASK CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
+ #define CMCL_CAPTURE_REASON_NONE 0u
+ #define CMCL_CAPTURE_REASON_GRANTED 1u
+ #define CMCL_CAPTURE_REASON_MAX 8u
+ #define CMCL_DEVICE_ADDED 1
+ #define CMCL_DEVICE_REMOVED 2
+ #define CMCL_DEVICE_CLASS_UNKNOWN 0u
+ #define CMCL_DEVICE_CLASS_MOUSE 1u
+ #define CMCL_DEVICE_CLASS_TOUCHPAD 2u
+ #define CMCL_DEVICE_CAP_MASK 0xffu
+ #define CMCL_SURFACE_CONTEXT_FIELD_WINDOW (1u << 0)
+ #define CMCL_SURFACE_CONTEXT_FIELD_DISPLAY (1u << 1)
+ #define CMCL_SURFACE_CONTEXT_FIELD_RECT (1u << 2)
+ #define CMCL_SURFACE_CONTEXT_FIELD_DENSITY (1u << 3)
+ #define CMCL_SURFACE_CONTEXT_FIELD_TRANSFORM (1u << 4)
+ #define CMCL_SURFACE_CONTEXT_FIELD_REFRESH_RATE (1u << 5)
+ #define CMCL_SURFACE_CONTEXT_FIELD_ALL 0x3fu
+ #define CMCL_RELATIVE_DISABLE_NONE 0u
+ #define CMCL_RELATIVE_DISABLE_FOCUS_LOST 1u
+ #define CMCL_RELATIVE_DISABLE_CAPTURE_LOST 2u
+ #define CMCL_BACKEND_ACTION_UP 3u
+ #define CMCL_BACKEND_ACTION_DOWN 1u
+ #define CMCL_BACKEND_ACTION_REPEAT 2u
+ #define CMCL_BACKEND_RESULT_EVENT 1
+ #define CMCL_BACKEND_RESULT_EMPTY 0
+ #define CMCL_BACKEND_RESULT_ABI_ERROR (-2)
+ #define CMCL_BACKEND_RESULT_UNAVAILABLE (-3)
+ #define CMCL_BACKEND_RESULT_NOT_READY (-4)
+ #define CMCL_BACKEND_RESULT_BUFFER_TOO_SMALL (-5)
+ #define CMCL_BACKEND_RESULT_NOT_FOUND (-6)
+ #define CMCL_BACKEND_RESULT_MALFORMED (-7)
+ #define CMCL_TEXT_SESSION_STARTED 1u
+ #define CMCL_TEXT_SESSION_ENDED 2u
+ #define CMCL_TEXT_SESSION_ABORTED 3u
+ #define CMCL_TEXT_SESSION_REASON_MAX 5u
+ #define CMCL_TEXT_MAX_SCALARS 4096u
+ #define CMCL_TEXT_MAX_ITEMS 64u
+ #define CMCL_TEXT_MAX_BLOB_BYTES 16644u
  
  typedef struct
  {
@@ -232,10 +232,10 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      Uint64 deviceId;
      Uint64 monotonicTimeNs;
      Uint64 sequence;
- } AMCL_BackendInputEvent;
+ } CMCL_BackendInputEvent;
  
- SDL_COMPILE_TIME_ASSERT(amcl_backend_event_size,
-                         sizeof(AMCL_BackendInputEvent) == 64);
+ SDL_COMPILE_TIME_ASSERT(cmcl_backend_event_size,
+                         sizeof(CMCL_BackendInputEvent) == 64);
  
  /* SDL reserves MouseID 1 for its compatibility/default device. OpenHarmony
   * event ids are positive signed 32-bit values, so +1 is an injective mapping
@@ -247,9 +247,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  }
  
  static bool OPENHARMONY_ValidPointerIdentity(
-     const AMCL_BackendInputEvent *event, bool require_device)
+     const CMCL_BackendInputEvent *event, bool require_device)
  {
-     if (event->resetReason > AMCL_DEVICE_CLASS_TOUCHPAD) {
+     if (event->resetReason > CMCL_DEVICE_CLASS_TOUCHPAD) {
          return false;
      }
      if (require_device && event->deviceId == 0) {
@@ -271,30 +271,30 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // still in flight -- a call through a half-written bridge. Readers now only
  // ever obtain the bridge through an acquire that pairs with the resolver's
  // release, so a visible READY implies fully visible fields.
- #define AMCL_BRIDGE_UNRESOLVED 0 // nothing found yet; retry (bounded) on a later call
- #define AMCL_BRIDGE_RESOLVING  1 // exactly one thread is inside a resolve attempt
- #define AMCL_BRIDGE_READY      2 // bridge fields are published and final
- #define AMCL_BRIDGE_ABSENT     3 // gave up for good; no host bridge in this process
+ #define CMCL_BRIDGE_UNRESOLVED 0 // nothing found yet; retry (bounded) on a later call
+ #define CMCL_BRIDGE_RESOLVING  1 // exactly one thread is inside a resolve attempt
+ #define CMCL_BRIDGE_READY      2 // bridge fields are published and final
+ #define CMCL_BRIDGE_ABSENT     3 // gave up for good; no host bridge in this process
  static SDL_AtomicInt host_bridge_state;
  
  /* The typed channel was added after the legacy bridge.  Keep its publication
   * state independent so a host that publishes the two environment descriptors
   * in adjacent setenv calls cannot be permanently classified as "old" by the
   * first SDL pump. */
- #define AMCL_TYPED_UNRESOLVED 0
- #define AMCL_TYPED_RESOLVING  1
- #define AMCL_TYPED_READY      2
- #define AMCL_TYPED_ABSENT     3
+ #define CMCL_TYPED_UNRESOLVED 0
+ #define CMCL_TYPED_RESOLVING  1
+ #define CMCL_TYPED_READY      2
+ #define CMCL_TYPED_ABSENT     3
  static SDL_AtomicInt host_typed_state;
  static int host_typed_attempts;
  static SDL_AtomicInt host_text_state;
- #define AMCL_TEXT_UNRESOLVED 0
- #define AMCL_TEXT_RESOLVING 1
- #define AMCL_TEXT_READY 2
- #define AMCL_TEXT_ABSENT 3
+ #define CMCL_TEXT_UNRESOLVED 0
+ #define CMCL_TEXT_RESOLVING 1
+ #define CMCL_TEXT_READY 2
+ #define CMCL_TEXT_ABSENT 3
  
  typedef int (*OPENHARMONY_TypedNextFn)(Uint32 backend,
-                                        AMCL_BackendInputEvent *out);
+                                        CMCL_BackendInputEvent *out);
  typedef void (*OPENHARMONY_TypedSetActiveFn)(Uint32 backend, int active);
  typedef int (*OPENHARMONY_TextReadFn)(Uint32 backend, Uint64 packet,
                                        Uint8 *out, Uint32 capacity,
@@ -306,9 +306,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  static OPENHARMONY_TextReleaseFn OPENHARMONY_GetTextRelease(
          const OPENHARMONY_HostBridge *bridge);
  
- static Uint64 amcl_typed_text_degraded_editing;
- static Uint64 amcl_typed_text_degraded_selection;
- static Uint64 amcl_typed_text_degraded_candidates;
+ static Uint64 cmcl_typed_text_degraded_editing;
+ static Uint64 cmcl_typed_text_degraded_selection;
+ static Uint64 cmcl_typed_text_degraded_candidates;
  
  static void OPENHARMONY_RecordTextDegradation(
          const char *kind, Uint64 *counter) {
@@ -359,25 +359,25 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      OPENHARMONY_TextReleaseFn release = OPENHARMONY_GetTextRelease(bridge);
      if (!read || !release || packet == 0u) return false;
      Uint32 count = 0u;
-     int status = read(AMCL_BACKEND_ID_SDL3, packet, NULL, 0u, &count);
+     int status = read(CMCL_BACKEND_ID_SDL3, packet, NULL, 0u, &count);
      const int expected_status = expected == 0u
-         ? AMCL_BACKEND_RESULT_EVENT : AMCL_BACKEND_RESULT_BUFFER_TOO_SMALL;
+         ? CMCL_BACKEND_RESULT_EVENT : CMCL_BACKEND_RESULT_BUFFER_TOO_SMALL;
      if (status != expected_status || count != expected) {
-         (void)release(AMCL_BACKEND_ID_SDL3, packet);
+         (void)release(CMCL_BACKEND_ID_SDL3, packet);
          return false;
      }
      Uint8 *bytes = (Uint8 *)SDL_malloc((size_t)expected + 1u);
      if (!bytes) {
-         (void)release(AMCL_BACKEND_ID_SDL3, packet);
+         (void)release(CMCL_BACKEND_ID_SDL3, packet);
          return false;
      }
      if (expected != 0u) {
-         status = read(AMCL_BACKEND_ID_SDL3, packet, bytes, expected, &count);
+         status = read(CMCL_BACKEND_ID_SDL3, packet, bytes, expected, &count);
      }
-     const int release_status = release(AMCL_BACKEND_ID_SDL3, packet);
-     if (status != AMCL_BACKEND_RESULT_EVENT || count != expected ||
-         (release_status != AMCL_BACKEND_RESULT_EVENT &&
-          release_status != AMCL_BACKEND_RESULT_NOT_FOUND)) {
+     const int release_status = release(CMCL_BACKEND_ID_SDL3, packet);
+     if (status != CMCL_BACKEND_RESULT_EVENT || count != expected ||
+         (release_status != CMCL_BACKEND_RESULT_EVENT &&
+          release_status != CMCL_BACKEND_RESULT_NOT_FOUND)) {
          SDL_free(bytes);
          return false;
      }
@@ -393,7 +393,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  static OPENHARMONY_TextReadFn OPENHARMONY_GetTextRead(
          const OPENHARMONY_HostBridge *bridge) {
-     if (!bridge || SDL_GetAtomicInt(&host_text_state) != AMCL_TEXT_READY) {
+     if (!bridge || SDL_GetAtomicInt(&host_text_state) != CMCL_TEXT_READY) {
          return NULL;
      }
      SDL_MemoryBarrierAcquire();
@@ -402,7 +402,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  static OPENHARMONY_TextReleaseFn OPENHARMONY_GetTextRelease(
          const OPENHARMONY_HostBridge *bridge) {
-     if (!bridge || SDL_GetAtomicInt(&host_text_state) != AMCL_TEXT_READY) {
+     if (!bridge || SDL_GetAtomicInt(&host_text_state) != CMCL_TEXT_READY) {
          return NULL;
      }
      SDL_MemoryBarrierAcquire();
@@ -412,7 +412,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  static OPENHARMONY_TypedNextFn OPENHARMONY_GetTypedNext(
      const OPENHARMONY_HostBridge *bridge)
  {
-     if (!bridge || SDL_GetAtomicInt(&host_typed_state) != AMCL_TYPED_READY) {
+     if (!bridge || SDL_GetAtomicInt(&host_typed_state) != CMCL_TYPED_READY) {
          return NULL;
      }
      SDL_MemoryBarrierAcquire();
@@ -422,7 +422,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  static OPENHARMONY_TypedSetActiveFn OPENHARMONY_GetTypedSetActive(
      const OPENHARMONY_HostBridge *bridge)
  {
-     if (!bridge || SDL_GetAtomicInt(&host_typed_state) != AMCL_TYPED_READY) {
+     if (!bridge || SDL_GetAtomicInt(&host_typed_state) != CMCL_TYPED_READY) {
          return NULL;
      }
      SDL_MemoryBarrierAcquire();
@@ -443,18 +443,18 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  static Uint64 host_grabbed_motion_delivered;
  static Uint64 host_grabbed_motion_suppressed;
 -static Uint8 host_key_planes[SDL_SCANCODE_COUNT];
--typedef struct AMCL_ButtonContributor {
+-typedef struct CMCL_ButtonContributor {
 -    Uint64 device;
 -    Uint8 plane;
 -    Uint8 button;
 -    bool used;
--} AMCL_ButtonContributor;
--#define AMCL_BUTTON_CONTRIBUTORS 512
--static AMCL_ButtonContributor host_button_contributors[AMCL_BUTTON_CONTRIBUTORS];
+-} CMCL_ButtonContributor;
+-#define CMCL_BUTTON_CONTRIBUTORS 512
+-static CMCL_ButtonContributor host_button_contributors[CMCL_BUTTON_CONTRIBUTORS];
 -static unsigned host_button_counts[SDL_BUTTON_X2 + 1];
 +/* SDL只借neutral端口与不复用consumer身份；所有贡献/退休决策由共享生产实现持有。
 + * 写端在首次真实pump绑定SDL消费线程；poll只观察SDK已返回的缓存，不领取事件。 */
-+static const AmclControlDeliveryPortV1 *host_control_port;
++static const CmclControlDeliveryPortV1 *host_control_port;
 +static Uint64 host_control_consumer;
 +static SDL_WindowID host_control_target;
 +static SDL_ThreadID host_control_thread;
@@ -468,10 +468,10 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  static Uint64 host_unclassified_relative_release_count;
  static SDL_AtomicInt host_bridge_pid;
  
- static SDL_VideoData *OPENHARMONY_AMCL_GetVideoData(void);
- bool OPENHARMONY_AMCL_IsPresentedActive(void);
+ static SDL_VideoData *OPENHARMONY_CMCL_GetVideoData(void);
+ bool OPENHARMONY_CMCL_IsPresentedActive(void);
  
- static SDL_Window *OPENHARMONY_AMCL_GetInputWindow(void)
+ static SDL_Window *OPENHARMONY_CMCL_GetInputWindow(void)
  {
      SDL_Window *window = OPENHARMONY_Window;
      SDL_VideoDevice *device = SDL_GetVideoDevice();
@@ -496,12 +496,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
   * allowed to destroy the presented window, so never retain a raw SDL_Window
   * pointer across two sends.  Re-fetch by object ID at each dispatch boundary
   * and stop the current pump if the identity or role disappeared. */
- static SDL_Window *OPENHARMONY_AMCL_GetLiveInputWindow(SDL_WindowID window_id)
+ static SDL_Window *OPENHARMONY_CMCL_GetLiveInputWindow(SDL_WindowID window_id)
  {
      SDL_Window *window = window_id ? SDL_GetWindowFromID(window_id) : NULL;
      if (!window || !window->internal ||
          window->internal->role != OPENHARMONY_WINDOW_PRESENTED ||
-         !OPENHARMONY_AMCL_IsPresentedActive()) {
+         !OPENHARMONY_CMCL_IsPresentedActive()) {
          return NULL;
      }
      return window;
@@ -513,7 +513,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
   * deactivate in the first place.  Keep the same ID/role revalidation as the
   * normal helper (watchers may destroy the window synchronously) while omitting
   * only the activation predicate for this one cleanup path. */
- static SDL_Window *OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(
+ static SDL_Window *OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(
      SDL_WindowID window_id)
  {
      SDL_Window *window = window_id ? SDL_GetWindowFromID(window_id) : NULL;
@@ -541,8 +541,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
                                      current_pid)) {
          SDL_zero(host_bridge);
          SDL_MemoryBarrierRelease();
-         SDL_SetAtomicInt(&host_bridge_state, AMCL_BRIDGE_UNRESOLVED);
-         SDL_SetAtomicInt(&host_text_state, AMCL_TEXT_UNRESOLVED);
+         SDL_SetAtomicInt(&host_bridge_state, CMCL_BRIDGE_UNRESOLVED);
+         SDL_SetAtomicInt(&host_text_state, CMCL_TEXT_UNRESOLVED);
          host_last_x = 0.0;
          host_last_y = 0.0;
          host_last_grabbing = false;
@@ -560,14 +560,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +        host_control_target = 0;
 +        host_control_thread_valid = false;
 +        host_control_dispatch_depth = 0;
-         host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+         host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
          host_presented_active = false;
          host_deactivation_draining = false;
          host_surface_context_generation = 0u;
          host_unclassified_relative_release_count = 0u;
          host_typed_attempts = 0;
-         SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_UNRESOLVED);
-         amcl_typed_malformed_events = 0;
+         SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_UNRESOLVED);
+         cmcl_typed_malformed_events = 0;
      }
  }
  
@@ -600,14 +600,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      return sym;
  }
  
- #define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
- #define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:3:"
+ #define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
+ #define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:3:"
  // 新宿主通过 NativeWindow broker 尾部发布前台资格，不再读可变环境快照。
- /* 旧AMCLSDLV/ORDER前缀不变；新增能力整体协商，存在但损坏必须拒绝，不能猜符号地址。 */
+ /* 旧CMCLSDLV/ORDER前缀不变；新增能力整体协商，存在但损坏必须拒绝，不能猜符号地址。 */
  static bool OPENHARMONY_ResolveTouchBridge(OPENHARMONY_HostBridge *bridge)
  {
-     const char *desc = SDL_getenv_unsafe("AMCL_SDL_TOUCH_BRIDGE");
-     const char *prefix = "AMCLSDLTOUCH:1:";
+     const char *desc = SDL_getenv_unsafe("CMCL_SDL_TOUCH_BRIDGE");
+     const char *prefix = "CMCLSDLTOUCH:1:";
      if (!desc) return true; /* 只有明确缺少尾协议时沿用旧宿主行为。 */
      if (SDL_strncmp(desc, prefix, SDL_strlen(prefix)) != 0) return false;
      const char *cursor = desc + SDL_strlen(prefix);
@@ -630,13 +630,13 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  /* 只发布已被窗口owner采纳的事实：SDL逻辑窗口ID与Native发布代次不是NativeWindow指针。
   * neutral入口不执行游戏回调；重复当前身份幂等，同窗geometry变更也会退休旧菜单事务。
   */
- static void OPENHARMONY_AMCL_PublishTouchInputTarget(OPENHARMONY_HostBridge *bridge,
+ static void OPENHARMONY_CMCL_PublishTouchInputTarget(OPENHARMONY_HostBridge *bridge,
                                                      SDL_Window *window)
  {
      if (!bridge || !bridge->SetInputTarget) return;
      if (window && window->internal &&
          window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
-         !window->internal->native_xcomponent && window->internal->amcl_generation) {
+         !window->internal->native_xcomponent && window->internal->cmcl_generation) {
          /* WSI创建入口实际使用nativeWindow高位身份域，SDL_WindowID与它不能相互替代。
           * 此公式与neutral Vulkan createOhosSurface一致，只使用本窗口已取得的真实NativeWindow。 */
          const bool vulkan = (window->flags & SDL_WINDOW_VULKAN) != 0;
@@ -646,7 +646,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              bridge->SetInputTarget(0, 0, 0);
              return;
          }
-         bridge->SetInputTarget((Uint64)window->id, window->internal->amcl_generation, wsi_identity);
+         bridge->SetInputTarget((Uint64)window->id, window->internal->cmcl_generation, wsi_identity);
      } else {
          bridge->SetInputTarget(0, 0, 0);
      }
@@ -654,8 +654,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  static bool OPENHARMONY_ResolveOrderBridge(OPENHARMONY_HostBridge *bridge)
  {
-     const char *desc = SDL_getenv_unsafe("AMCL_INPUT_ORDER_BRIDGE");
-     const char *prefix = "AMCLORDER:1:";
+     const char *desc = SDL_getenv_unsafe("CMCL_INPUT_ORDER_BRIDGE");
+     const char *prefix = "CMCLORDER:1:";
      if (!desc) return true; /* 明确的旧宿主路径；存在但坏格式不能当作旧版本。 */
      if (SDL_strncmp(desc, prefix, SDL_strlen(prefix)) != 0) return false;
      const char *cursor = desc + SDL_strlen(prefix);
@@ -671,7 +671,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
      if (*cursor != '\0') return false;
      bridge->InteractionFence = (Uint64 (*)(void))slots[0];
-     bridge->TypedNextThrough = (int (*)(Uint32, AMCL_BackendInputEvent *, Uint64))slots[1];
+     bridge->TypedNextThrough = (int (*)(Uint32, CMCL_BackendInputEvent *, Uint64))slots[1];
      bridge->LegacyPeekOrder = (Uint64 (*)(void))slots[2];
      bridge->LegacyNextThrough = (int (*)(int *, int *, int *, int *, int *, Uint64))slots[3];
      bridge->pump_order_limit = UINT64_MAX;
@@ -685,12 +685,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  {
      // Must be the unsafe (live) getenv: the host publishes this from its own
      // init, which can happen after SDL_Init took its environment snapshot.
-     const char *desc = SDL_getenv_unsafe(AMCL_SDL_BRIDGE_ENV);
-     if (!desc || SDL_strncmp(desc, AMCL_SDL_BRIDGE_PREFIX, SDL_strlen(AMCL_SDL_BRIDGE_PREFIX)) != 0) {
+     const char *desc = SDL_getenv_unsafe(CMCL_SDL_BRIDGE_ENV);
+     if (!desc || SDL_strncmp(desc, CMCL_SDL_BRIDGE_PREFIX, SDL_strlen(CMCL_SDL_BRIDGE_PREFIX)) != 0) {
          return false;
      }
  
-     const char *cursor = desc + SDL_strlen(AMCL_SDL_BRIDGE_PREFIX);
+     const char *cursor = desc + SDL_strlen(CMCL_SDL_BRIDGE_PREFIX);
      uintptr_t slots[7] = { 0, 0, 0, 0, 0, 0, 0 };
      for (int i = 0; i < 7; i++) {
          char *end = NULL;
@@ -728,16 +728,16 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      return true;
  }
  
- #define AMCL_BACKEND_BRIDGE_ENV "AMCL_BACKEND_INPUT_BRIDGE"
- #define AMCL_BACKEND_BRIDGE_PREFIX "AMCLBEIV:1:"
+ #define CMCL_BACKEND_BRIDGE_ENV "CMCL_BACKEND_INPUT_BRIDGE"
+ #define CMCL_BACKEND_BRIDGE_PREFIX "CMCLBEIV:1:"
  // Parse the already-SDL-encoded channel. Independent of the legacy descriptor:
  // an older host publishes only that one, and this must then stay absent rather
  // than half-resolved. Same all-or-nothing rule, same strict magic/version check
  // -- guessing at a different field order would call an arbitrary address.
  static bool OPENHARMONY_ResolveTypedBridgeFromEnvironment(OPENHARMONY_HostBridge *bridge)
  {
-     const char *desc = SDL_getenv_unsafe(AMCL_BACKEND_BRIDGE_ENV);
-     if (!desc || SDL_strncmp(desc, AMCL_BACKEND_BRIDGE_PREFIX, SDL_strlen(AMCL_BACKEND_BRIDGE_PREFIX)) != 0) {
+     const char *desc = SDL_getenv_unsafe(CMCL_BACKEND_BRIDGE_ENV);
+     if (!desc || SDL_strncmp(desc, CMCL_BACKEND_BRIDGE_PREFIX, SDL_strlen(CMCL_BACKEND_BRIDGE_PREFIX)) != 0) {
          return false;
      }
 @@ -1467,1459 +1470,1528 @@
@@ -763,7 +763,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          if ((dx != 0.0) || (dy != 0.0)) {
              host_last_x = x;
              host_last_y = y;
-             input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
+             input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
              if (!input_window) {
                  return;
              }
@@ -776,7 +776,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          if ((x != host_last_x) || (y != host_last_y)) {
              host_last_x = x;
              host_last_y = y;
-             input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
+             input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
              if (!input_window) {
                  return;
              }
@@ -796,7 +796,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  {
      SDL_Window *input_window = requested_id
                                     ? SDL_GetWindowFromID(requested_id)
-                                    : OPENHARMONY_AMCL_GetInputWindow();
+                                    : OPENHARMONY_CMCL_GetInputWindow();
      if (input_window && (!input_window->internal ||
                           input_window->internal->role !=
                               OPENHARMONY_WINDOW_PRESENTED)) {
@@ -873,7 +873,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              if (!(held_sources[source_index].held & SDL_BUTTON_MASK(button))) {
                  continue;
              }
-             input_window = OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(
+             input_window = OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(
                  input_window_id);
              if (!input_window) {
                  window_lost = true;
@@ -959,7 +959,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 + * target改变只由真实pump确认，旧绑定缓存的清理由既有窗口失活事务完成。 */
 +static bool OPENHARMONY_ControlReady(SDL_WindowID target)
 +{
-     SDL_Window *window = OPENHARMONY_AMCL_GetInputWindow();
+     SDL_Window *window = OPENHARMONY_CMCL_GetInputWindow();
 -    const SDL_WindowID window_id = window ? window->id : 0;
 -    // 先原子地摘掉本次旧owner集合；同步watcher不得让后续遍历误删新取得的owner。
 -    for (int key = 1; key < SDL_SCANCODE_COUNT; ++key) {
@@ -969,22 +969,22 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -    }
 -    for (int key = 1; key < SDL_SCANCODE_COUNT; ++key) {
 -        if (!released[key] || host_key_planes[key]) continue;
--        if (!window_id || !OPENHARMONY_AMCL_GetLiveInputWindow(window_id)) return;
+-        if (!window_id || !OPENHARMONY_CMCL_GetLiveInputWindow(window_id)) return;
 -        SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, 0, (SDL_Scancode)key, false);
 -    }
 -}
 -
 -/* SDL的设备source不提供跨source首按/末松语义。保存真实贡献者，向游戏只提交
 - * 默认逻辑指针的第一条Down/最后一条Up，避免某设备拔除抢走其他设备仍持有的按钮。 */
-+    if (!target || !window || window->id != target || !OPENHARMONY_AMCL_GetLiveInputWindow(target)) return false;
++    if (!target || !window || window->id != target || !OPENHARMONY_CMCL_GetLiveInputWindow(target)) return false;
 +    if (host_control_thread_valid && host_control_thread != SDL_GetCurrentThreadID()) return false;
 +    if (!host_control_port) {
 +        /* SDK自身隐藏锚验证在实际consumer namespace执行；这里只借唯一Core，不另载库。 */
-+        if (!SDL_AMCL_ValidateInputRuntimeV1(true)) return false;
-+        if (amclControlDeliveryResolveV1(&host_control_port) < 0) return false;
++        if (!SDL_CMCL_ValidateInputRuntimeV1(true)) return false;
++        if (cmclControlDeliveryResolveV1(&host_control_port) < 0) return false;
 +    }
 +    if (!host_control_consumer) {
-+        if (host_control_port->open(AMCL_BACKEND_ID_SDL3, target, &host_control_consumer) < 0) return false;
++        if (host_control_port->open(CMCL_BACKEND_ID_SDL3, target, &host_control_consumer) < 0) return false;
 +        host_control_thread = SDL_GetCurrentThreadID();
 +        host_control_thread_valid = true;
 +    } else if (host_control_target != target) {
@@ -999,8 +999,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +
 +/* 栈上下文冻结原ticket/target与teardown权限。同步SDK hook只复核，不重claim/重绑定。 */
 +typedef struct OPENHARMONY_ControlContext {
-+    const AmclControlDeliveryPortV1 *port;
-+    AmclControlEmissionV1 emission;
++    const CmclControlDeliveryPortV1 *port;
++    CmclControlEmissionV1 emission;
 +    bool teardown;
 +    bool cacheOnly;
 +} OPENHARMONY_ControlContext;
@@ -1009,60 +1009,60 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    OPENHARMONY_ControlContext *context = (OPENHARMONY_ControlContext *)value;
 +    if (!context || !host_control_thread_valid || host_control_thread != SDL_GetCurrentThreadID() ||
 +        context->emission.consumer != host_control_consumer || context->emission.target != host_control_target ||
-+        context->port->validate(&context->emission) != AMCL_CONTROL_EDGE) return false;
++        context->port->validate(&context->emission) != CMCL_CONTROL_EDGE) return false;
 +    /* 无目标终局只许可old UP缓存清理，不允许Down/repeat或任何旧窗口事件。 */
-+    if (context->cacheOnly) return context->teardown && context->emission.action == AMCL_CONTROL_UP;
++    if (context->cacheOnly) return context->teardown && context->emission.action == CMCL_CONTROL_UP;
 +    SDL_Window *window = context->teardown
-+        ? OPENHARMONY_AMCL_GetLiveInputWindowForTeardown((SDL_WindowID)context->emission.target)
-+        : OPENHARMONY_AMCL_GetLiveInputWindow((SDL_WindowID)context->emission.target);
-+    SDL_Window *input = OPENHARMONY_AMCL_GetInputWindow();
++        ? OPENHARMONY_CMCL_GetLiveInputWindowForTeardown((SDL_WindowID)context->emission.target)
++        : OPENHARMONY_CMCL_GetLiveInputWindow((SDL_WindowID)context->emission.target);
++    SDL_Window *input = OPENHARMONY_CMCL_GetInputWindow();
 +    return window && input && input->id == context->emission.target;
 +}
 +static void OPENHARMONY_ControlCacheApplied(void *value)
 +{
 +    OPENHARMONY_ControlContext *context = (OPENHARMONY_ControlContext *)value;
-+    (void)context->port->complete(&context->emission, AMCL_CONTROL_STATE_ONLY);
++    (void)context->port->complete(&context->emission, CMCL_CONTROL_STATE_ONLY);
 +}
 +
 +/* claim仅表示进入SDK围栏；缓存写点先phase0，真实SDL_PushEvent返回true才phase2。
 + * filter拒绝/事件disabled仍可能改变真实缓存，因此以STATE_FINAL完成，绝不称游戏已读取。 */
-+static void OPENHARMONY_DeliverControl(const AmclControlEmissionV1 *emission, Uint64 time, bool teardown)
++static void OPENHARMONY_DeliverControl(const CmclControlEmissionV1 *emission, Uint64 time, bool teardown)
 +{
 +    if (!host_control_port || !emission) return;
-+    SDL_Window *input = OPENHARMONY_AMCL_GetInputWindow();
-+    const bool cache_only = emission->action == AMCL_CONTROL_UP &&
-+        (!input || input->id != emission->target || !OPENHARMONY_AMCL_GetLiveInputWindowForTeardown((SDL_WindowID)emission->target));
++    SDL_Window *input = OPENHARMONY_CMCL_GetInputWindow();
++    const bool cache_only = emission->action == CMCL_CONTROL_UP &&
++        (!input || input->id != emission->target || !OPENHARMONY_CMCL_GetLiveInputWindowForTeardown((SDL_WindowID)emission->target));
 +    OPENHARMONY_ControlContext context = { host_control_port, *emission, teardown || cache_only, cache_only };
-+    if (!OPENHARMONY_ControlCurrent(&context) || context.port->claim(emission) != AMCL_CONTROL_EDGE) return;
-+    SDL_AMCL_InputReceipt receipt = { &context, OPENHARMONY_ControlCurrent,
++    if (!OPENHARMONY_ControlCurrent(&context) || context.port->claim(emission) != CMCL_CONTROL_EDGE) return;
++    SDL_CMCL_InputReceipt receipt = { &context, OPENHARMONY_ControlCurrent,
 +        OPENHARMONY_ControlCacheApplied, (SDL_WindowID)emission->target, cache_only, false, false };
 +    /* SDK的filter/watchers可以读cache与Poll；原始来源pull不能在当前交接未结束时嵌套。 */
 +    ++host_control_dispatch_depth;
-+    if (emission->kind == AMCL_CONTROL_KEY) {
++    if (emission->kind == CMCL_CONTROL_KEY) {
 +        (void)SDL_SendKeyboardKeyWithReceipt(time, SDL_DEFAULT_KEYBOARD_ID, emission->scanCode,
-+            (SDL_Scancode)emission->code, emission->action != AMCL_CONTROL_UP, &receipt);
++            (SDL_Scancode)emission->code, emission->action != CMCL_CONTROL_UP, &receipt);
 +    } else {
-+        SDL_Window *window = teardown ? OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(receipt.target)
-+            : OPENHARMONY_AMCL_GetLiveInputWindow(receipt.target);
++        SDL_Window *window = teardown ? OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(receipt.target)
++            : OPENHARMONY_CMCL_GetLiveInputWindow(receipt.target);
 +        if (window || cache_only) SDL_SendMouseButtonWithReceipt(time, cache_only ? NULL : window, SDL_DEFAULT_MOUSE_ID,
-+            (Uint8)emission->code, emission->action != AMCL_CONTROL_UP, &receipt);
++            (Uint8)emission->code, emission->action != CMCL_CONTROL_UP, &receipt);
 +    }
 +    --host_control_dispatch_depth;
-+    (void)context.port->complete(emission, receipt.posted ? AMCL_CONTROL_PULL_COMMITTED :
-+        (receipt.cached ? AMCL_CONTROL_STATE_FINAL : AMCL_CONTROL_DISCARDED));
++    (void)context.port->complete(emission, receipt.posted ? CMCL_CONTROL_PULL_COMMITTED :
++        (receipt.cached ? CMCL_CONTROL_STATE_FINAL : CMCL_CONTROL_DISCARDED));
 +}
 +
 +/* 仅翻译上游来源身份与SDL码值，不保存plane集合。键盘typed已是Core汇总，按钮保留设备owner。 */
 +static void OPENHARMONY_SendKeyFromPlane(Uint8 plane, Uint64 time, int raw, SDL_Scancode key, int action)
 +{
-+    SDL_Window *window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *window = OPENHARMONY_CMCL_GetInputWindow();
 +    if ((plane != 1 && plane != 2) || key <= SDL_SCANCODE_UNKNOWN || key >= SDL_SCANCODE_COUNT ||
 +        !window || !OPENHARMONY_ControlReady(window->id)) return;
-+    AmclControlEmissionV1 emission;
-+    const int status = host_control_port->apply(host_control_consumer, plane == 1 ? AMCL_CONTROL_LEGACY : AMCL_CONTROL_TYPED,
-+        0, AMCL_CONTROL_KEY, key, raw, action, &emission);
-+    if (status == AMCL_CONTROL_PRESSURE) SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "openharmony: control key pressure consumer=%llu", (unsigned long long)host_control_consumer);
-+    if (status == AMCL_CONTROL_EDGE) {
++    CmclControlEmissionV1 emission;
++    const int status = host_control_port->apply(host_control_consumer, plane == 1 ? CMCL_CONTROL_LEGACY : CMCL_CONTROL_TYPED,
++        0, CMCL_CONTROL_KEY, key, raw, action, &emission);
++    if (status == CMCL_CONTROL_PRESSURE) SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "openharmony: control key pressure consumer=%llu", (unsigned long long)host_control_consumer);
++    if (status == CMCL_CONTROL_EDGE) {
 +        OPENHARMONY_DeliverControl(&emission, time, false);
 +    }
 +}
@@ -1071,8 +1071,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -{
 -    if (!window || button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2) return;
 -    int found = -1, free_slot = -1;
--    for (int i = 0; i < AMCL_BUTTON_CONTRIBUTORS; ++i) {
--        AMCL_ButtonContributor *item = &host_button_contributors[i];
+-    for (int i = 0; i < CMCL_BUTTON_CONTRIBUTORS; ++i) {
+-        CMCL_ButtonContributor *item = &host_button_contributors[i];
 -        if (!item->used) { if (free_slot < 0) free_slot = i; continue; }
 -        if (item->plane == plane && item->device == device && item->button == button) { found = i; break; }
 -    }
@@ -1082,7 +1082,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -            SDL_LogError(SDL_LOG_CATEGORY_INPUT, "openharmony: logical button contributors exhausted");
 -            return; // 未取得owner，不制造以后无法配对的Down。
 -        }
--        AMCL_ButtonContributor *item = &host_button_contributors[free_slot];
+-        CMCL_ButtonContributor *item = &host_button_contributors[free_slot];
 -        item->plane = plane; item->device = device; item->button = button; item->used = true;
 -        if (host_button_counts[button]++ != 0) return;
 -    } else {
@@ -1097,17 +1097,17 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -static void OPENHARMONY_ResetButtonContributors(Uint8 mask, Uint64 device, bool only_device)
 -{
 -    bool released[SDL_BUTTON_X2 + 1] = { false };
--    SDL_Window *window = OPENHARMONY_AMCL_GetInputWindow();
+-    SDL_Window *window = OPENHARMONY_CMCL_GetInputWindow();
 -    const SDL_WindowID window_id = window ? window->id : 0;
--    for (int i = 0; i < AMCL_BUTTON_CONTRIBUTORS; ++i) {
--        AMCL_ButtonContributor item = host_button_contributors[i];
+-    for (int i = 0; i < CMCL_BUTTON_CONTRIBUTORS; ++i) {
+-        CMCL_ButtonContributor item = host_button_contributors[i];
 -        if (!item.used || !(item.plane & mask) || (only_device && item.device != device)) continue;
 -        host_button_contributors[i].used = false;
 -        if (--host_button_counts[item.button] == 0) released[item.button] = true;
 -    }
 -    for (int button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2; ++button) {
 -        if (!released[button] || host_button_counts[button]) continue;
--        window = window_id ? OPENHARMONY_AMCL_GetLiveInputWindow(window_id) : NULL;
+-        window = window_id ? OPENHARMONY_CMCL_GetLiveInputWindow(window_id) : NULL;
 -        if (!window) return;
 -        SDL_SendMouseButton(0, window, SDL_DEFAULT_MOUSE_ID, (Uint8)button, false);
 -    }
@@ -1115,12 +1115,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +{
 +    if ((plane != 1 && plane != 2) || !window || button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2 ||
 +        (plane == 2 && !device) || !OPENHARMONY_ControlReady(window->id)) return;
-+    AmclControlEmissionV1 emission;
-+    const int status = host_control_port->apply(host_control_consumer, plane == 1 ? AMCL_CONTROL_LEGACY : AMCL_CONTROL_TYPED_DEVICE,
-+        plane == 1 ? 0 : device, AMCL_CONTROL_BUTTON, button, 0, down ? AMCL_CONTROL_DOWN : AMCL_CONTROL_UP,
++    CmclControlEmissionV1 emission;
++    const int status = host_control_port->apply(host_control_consumer, plane == 1 ? CMCL_CONTROL_LEGACY : CMCL_CONTROL_TYPED_DEVICE,
++        plane == 1 ? 0 : device, CMCL_CONTROL_BUTTON, button, 0, down ? CMCL_CONTROL_DOWN : CMCL_CONTROL_UP,
 +        &emission);
-+    if (status == AMCL_CONTROL_PRESSURE) SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "openharmony: control button pressure consumer=%llu", (unsigned long long)host_control_consumer);
-+    if (status == AMCL_CONTROL_EDGE) OPENHARMONY_DeliverControl(&emission, time, false);
++    if (status == CMCL_CONTROL_PRESSURE) SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "openharmony: control button pressure consumer=%llu", (unsigned long long)host_control_consumer);
++    if (status == CMCL_CONTROL_EDGE) OPENHARMONY_DeliverControl(&emission, time, false);
 +}
 +
 +/* 每个生命周期事实一次原子摘掉整批旧贡献，逐ticket输出时再核重入后的新贡献与原窗口。
@@ -1129,33 +1129,33 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +{
 +    if (!host_control_port || !host_control_consumer || !host_control_thread_valid ||
 +        host_control_thread != SDL_GetCurrentThreadID()) return;
-+    const Uint32 classes = mask == 1 ? AMCL_CONTROL_MASK_LEGACY :
-+        (mask == 2 ? AMCL_CONTROL_MASK_TYPED : AMCL_CONTROL_MASK_ALL);
++    const Uint32 classes = mask == 1 ? CMCL_CONTROL_MASK_LEGACY :
++        (mask == 2 ? CMCL_CONTROL_MASK_TYPED : CMCL_CONTROL_MASK_ALL);
 +    const int status = host_control_port->retire(host_control_consumer, classes, device, only_device ? 1 : 0);
 +    if (status < 0) {
 +        SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "openharmony: control retirement rejected status=%d consumer=%llu", status, (unsigned long long)host_control_consumer);
 +        return;
 +    }
-+    AmclControlEmissionV1 emission;
-+    while (host_control_port->nextRetired(host_control_consumer, &emission) == AMCL_CONTROL_EDGE) {
++    CmclControlEmissionV1 emission;
++    while (host_control_port->nextRetired(host_control_consumer, &emission) == CMCL_CONTROL_EDGE) {
 +        OPENHARMONY_DeliverControl(&emission, 0, teardown);
 +    }
 +}
 +
 +/* 只在真实公开getter已读取SDK状态后调用；每次getter一次锁，不推进owner/事件。 */
-+void SDL_AMCL_ObserveKeyboardPoll(const bool *states, int count)
++void SDL_CMCL_ObserveKeyboardPoll(const bool *states, int count)
 +{
 +    if (!host_control_port || !host_control_consumer || !states || count != SDL_SCANCODE_COUNT) return;
 +    Uint8 actual[SDL_SCANCODE_COUNT];
 +    for (int i = 0; i < count; ++i) actual[i] = states[i] ? 1 : 0;
-+    (void)host_control_port->observePollView(host_control_consumer, AMCL_CONTROL_KEY, actual, (Uint32)count);
++    (void)host_control_port->observePollView(host_control_consumer, CMCL_CONTROL_KEY, actual, (Uint32)count);
 +}
-+void SDL_AMCL_ObserveMousePoll(SDL_MouseButtonFlags state)
++void SDL_CMCL_ObserveMousePoll(SDL_MouseButtonFlags state)
 +{
 +    if (!host_control_port || !host_control_consumer) return;
 +    Uint8 actual[SDL_BUTTON_X2 + 1] = { 0 };
 +    for (int i = SDL_BUTTON_LEFT; i <= SDL_BUTTON_X2; ++i) actual[i] = (state & SDL_BUTTON_MASK(i)) ? 1 : 0;
-+    (void)host_control_port->observePollView(host_control_consumer, AMCL_CONTROL_BUTTON, actual, SDL_BUTTON_X2 + 1);
++    (void)host_control_port->observePollView(host_control_consumer, CMCL_CONTROL_BUTTON, actual, SDL_BUTTON_X2 + 1);
  }
  
  // ---------------------------------------------------------------------------
@@ -1166,7 +1166,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      if (!bridge || !bridge->NextEvent) {
          return; // same defensive rule as OPENHARMONY_PumpHostCursor()
      }
-     SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
+     SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
      if (!input_window) {
          return;
      }
@@ -1174,19 +1174,19 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    /* 生命周期drain也先核同一端口/线程，不能绕过ordered入口提前取源。 */
 +    if (host_control_dispatch_depth || !OPENHARMONY_ControlReady(input_window_id)) return;
  
-     int budget = bridge->pump_budget > 0 ? bridge->pump_budget : AMCL_PUMP_BUDGET;
+     int budget = bridge->pump_budget > 0 ? bridge->pump_budget : CMCL_PUMP_BUDGET;
      int type = 0, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
  
      while ((budget-- > 0) && (bridge->LegacyNextThrough
          ? bridge->LegacyNextThrough(&type, &i1, &i2, &i3, &i4, bridge->pump_order_limit)
          : bridge->NextEvent(&type, &i1, &i2, &i3, &i4))) {
          bridge->pump_did_read = true;
-         input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
+         input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
          if (!input_window) {
              return;
          }
          switch (type) {
-         case AMCL_EVENT_CURSOR_POSITION: {
+         case CMCL_EVENT_CURSOR_POSITION: {
              // 记录内保留当时坐标，不读取生产者已推进到的未来位置。按位解码无精度损失。
              const int words[4] = {i1, i2, i3, i4};
              double x = 0.0, y = 0.0;
@@ -1196,7 +1196,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
                  SDL_SendMouseMotion(0, input_window, SDL_DEFAULT_MOUSE_ID, false, (float)x, (float)y);
              break;
          }
-         case AMCL_EVENT_KEY: {
+         case CMCL_EVENT_KEY: {
              const SDL_Scancode scancode = OPENHARMONY_ScancodeFromGlfwKey(i1);
              if (scancode != SDL_SCANCODE_UNKNOWN) {
                  // i2 carries the host's scancode, which is what SDL wants as
@@ -1207,8 +1207,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              break;
          }
  
-         case AMCL_EVENT_CHAR:
-         case AMCL_EVENT_CHAR_MODS: {
+         case CMCL_EVENT_CHAR:
+         case CMCL_EVENT_CHAR_MODS: {
              // i1 is a Unicode code point; SDL_SendKeyboardText wants UTF-8.
              char utf8[5];
              char *end = SDL_UCS4ToUTF8((Uint32)i1, utf8);
@@ -1219,22 +1219,22 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              break;
          }
  
-         case AMCL_EVENT_MOUSE_BUTTON:
+         case CMCL_EVENT_MOUSE_BUTTON:
              if (input_window) {
                  OPENHARMONY_SendButtonFromPlane(1, 0, 0, input_window,
                                                  OPENHARMONY_ButtonFromGlfwButton(i1),
-                                                 i2 != AMCL_GLFW_RELEASE);
+                                                 i2 != CMCL_GLFW_RELEASE);
              }
              break;
  
-         case AMCL_EVENT_SCROLL:
+         case CMCL_EVENT_SCROLL:
              if (input_window) {
                  SDL_SendMouseWheel(0, input_window, SDL_DEFAULT_MOUSE_ID,
                                     (float)i1, (float)i2, SDL_MOUSEWHEEL_NORMAL);
              }
              break;
  
-         case AMCL_EVENT_INPUT_RESET:
+         case CMCL_EVENT_INPUT_RESET:
              // legacy通道恢复仅清自身键盘/鼠标来源，不影响仍持有的实体typed输入。
 -            OPENHARMONY_ResetKeyPlane(1);
 -            OPENHARMONY_ResetButtonContributors(1, 0, false);
@@ -1264,7 +1264,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
      host_relative_disable_authority = authority;
      const bool disabled = SDL_SetRelativeMouseMode(false);
-     host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+     host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
      if (!disabled) {
          SDL_LogWarn(SDL_LOG_CATEGORY_INPUT,
                      "openharmony: failed to leave relative mode after host lifecycle loss: %s",
@@ -1274,13 +1274,13 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  static bool OPENHARMONY_ApplyTypedFocus(SDL_WindowID window_id, bool focused)
  {
-     SDL_Window *window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
+     SDL_Window *window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
      if (!window) {
          return false;
      }
      if (focused) {
          SDL_SetKeyboardFocus(window);
-         window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
+         window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
          if (!window) {
              return false;
          }
@@ -1289,15 +1289,15 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
  
      if (SDL_GetKeyboardFocus() == window) {
-         host_relative_disable_authority = AMCL_RELATIVE_DISABLE_FOCUS_LOST;
+         host_relative_disable_authority = CMCL_RELATIVE_DISABLE_FOCUS_LOST;
          SDL_SetKeyboardFocus(NULL);
-         host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+         host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
          if (SDL_GetRelativeMouseMode()) {
              OPENHARMONY_DisableRelativeModeForHostLoss(
-                 AMCL_RELATIVE_DISABLE_FOCUS_LOST);
+                 CMCL_RELATIVE_DISABLE_FOCUS_LOST);
          }
      }
-     window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
+     window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
      if (!window) {
          return false;
      }
@@ -1308,7 +1308,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  }
  
  static void OPENHARMONY_ApplyTypedCapture(
-     const AMCL_BackendInputEvent *event)
+     const CMCL_BackendInputEvent *event)
  {
      host_capture_requested = event->code != 0;
      host_capture_active = event->action != 0u;
@@ -1317,10 +1317,10 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
       * an explicit release or a non-NONE loss result exits relative mode. */
      if (!host_capture_requested ||
          (!host_capture_active &&
-          event->resetReason != AMCL_CAPTURE_REASON_NONE)) {
+          event->resetReason != CMCL_CAPTURE_REASON_NONE)) {
          host_baseline_valid = false;
          OPENHARMONY_DisableRelativeModeForHostLoss(
-             AMCL_RELATIVE_DISABLE_CAPTURE_LOST);
+             CMCL_RELATIVE_DISABLE_CAPTURE_LOST);
          return;
      }
  
@@ -1330,10 +1330,10 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
       * derived bit once, but only for the live focused presented window.  The
       * driver hook observes that the bridge request is already true and keeps
       * this just-granted active result instead of publishing a second request. */
-     SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
+     SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
      OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
      if (host_capture_requested && host_capture_active &&
-         event->resetReason == AMCL_CAPTURE_REASON_GRANTED &&
+         event->resetReason == CMCL_CAPTURE_REASON_GRANTED &&
          host_presented_active && input_window && bridge &&
          bridge->IsGrabbing && bridge->IsGrabbing() &&
          SDL_GetKeyboardFocus() == input_window &&
@@ -1348,17 +1348,17 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  static void OPENHARMONY_SendTypedCandidates(
          OPENHARMONY_HostBridge *bridge,
-         const AMCL_BackendInputEvent *event) {
+         const CMCL_BackendInputEvent *event) {
      Uint8 *encoded = NULL;
      if (!OPENHARMONY_ReadAndReleaseText(
              bridge, event->deviceId, (Uint32)event->code, &encoded)) {
          return;
      }
      if ((Uint32)event->code < 4u ||
-         OPENHARMONY_ReadLe32(encoded) > AMCL_TEXT_MAX_ITEMS) {
+         OPENHARMONY_ReadLe32(encoded) > CMCL_TEXT_MAX_ITEMS) {
          SDL_free(encoded);
          OPENHARMONY_RecordTextDegradation(
-             "candidates-malformed", &amcl_typed_text_degraded_candidates);
+             "candidates-malformed", &cmcl_typed_text_degraded_candidates);
          return;
      }
      const Uint32 count = OPENHARMONY_ReadLe32(encoded);
@@ -1378,7 +1378,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          const Uint32 length = OPENHARMONY_ReadLe32(encoded + offset);
          offset += 4u;
          if (length > (Uint32)event->code - offset ||
-             length > AMCL_TEXT_MAX_BLOB_BYTES ||
+             length > CMCL_TEXT_MAX_BLOB_BYTES ||
              memchr(encoded + offset, 0, length) != NULL ||
              !OPENHARMONY_ValidUtf8Bytes(encoded + offset, length)) {
              valid = false;
@@ -1395,13 +1395,13 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
      if (!valid || offset != (Uint32)event->code) {
          OPENHARMONY_RecordTextDegradation(
-             "candidates-malformed", &amcl_typed_text_degraded_candidates);
+             "candidates-malformed", &cmcl_typed_text_degraded_candidates);
      } else {
          if ((event->resetReason != 0u &&
               (event->modifiers != 0u ||
                event->lockState != count))) {
              OPENHARMONY_RecordTextDegradation(
-                 "candidates-page", &amcl_typed_text_degraded_candidates);
+                 "candidates-page", &cmcl_typed_text_degraded_candidates);
          }
          SDL_SendEditingTextCandidates(
              items, (int)count, (int)event->action, false);
@@ -1421,7 +1421,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      if (!typed_next) {
          return; // same defensive rule as OPENHARMONY_PumpHostCursor()
      }
-     SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
+     SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
      if (!input_window) {
          return;
      }
@@ -1429,8 +1429,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    /* 生命周期drain也先核同一端口/线程，不能绕过ordered入口提前取源。 */
 +    if (host_control_dispatch_depth || !OPENHARMONY_ControlReady(input_window_id)) return;
  
-     int budget = bridge->pump_budget > 0 ? bridge->pump_budget : AMCL_PUMP_BUDGET;
-     AMCL_BackendInputEvent event;
+     int budget = bridge->pump_budget > 0 ? bridge->pump_budget : CMCL_PUMP_BUDGET;
+     CMCL_BackendInputEvent event;
      for (;;) {
          if (budget-- <= 0) {
              break;
@@ -1440,30 +1440,30 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
           * stale payload bytes look like a newly delivered event. */
          SDL_zero(event);
          const int status = bridge->TypedNextThrough
-             ? bridge->TypedNextThrough(AMCL_BACKEND_ID_SDL3, &event, bridge->pump_order_limit)
-             : typed_next(AMCL_BACKEND_ID_SDL3, &event);
-         if (status == AMCL_BACKEND_RESULT_UNAVAILABLE) {
+             ? bridge->TypedNextThrough(CMCL_BACKEND_ID_SDL3, &event, bridge->pump_order_limit)
+             : typed_next(CMCL_BACKEND_ID_SDL3, &event);
+         if (status == CMCL_BACKEND_RESULT_UNAVAILABLE) {
              // The host is on the legacy route, so physical edges are in the ring
              // and this channel must stay out of the way for good. Latching it off
              // matters: retrying every pump would be a per-frame call into the
              // host for a channel that cannot become available without a restart
              // (the route bit is startup-latched).
-             SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_ABSENT);
+             SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_ABSENT);
              SDL_Log("openharmony: typed input channel unavailable (host on legacy route); using the ring");
              return;
          }
-         if (status == AMCL_BACKEND_RESULT_NOT_READY ||
-             status == AMCL_BACKEND_RESULT_EMPTY) {
+         if (status == CMCL_BACKEND_RESULT_NOT_READY ||
+             status == CMCL_BACKEND_RESULT_EMPTY) {
              /* NOT_READY is retryable (the host may still be publishing its
               * table); an empty queue simply ends this pump. */
              break;
          }
-         if (status != AMCL_BACKEND_RESULT_EVENT) {
+         if (status != CMCL_BACKEND_RESULT_EVENT) {
              /* Any other negative status is an ABI/argument failure, not an
               * empty queue. Disable only the typed channel and continue the
               * legacy ring, avoiding repeated calls through a bad contract. */
              if (status < 0) {
-                 SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_ABSENT);
+                 SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_ABSENT);
                  SDL_LogWarn(SDL_LOG_CATEGORY_INPUT,
                              "openharmony: disabling typed input channel after host error status=%d",
                              status);
@@ -1477,11 +1477,11 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
               * state, depending on the producer's queue semantics. */
              continue;
          }
-         input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
+         input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
          if (!input_window) {
-             if (event.eventType == AMCL_BACKEND_EVENT_TEXT_COMMIT ||
-                 event.eventType == AMCL_BACKEND_EVENT_TEXT_EDITING ||
-                 event.eventType == AMCL_BACKEND_EVENT_TEXT_CANDIDATES) {
+             if (event.eventType == CMCL_BACKEND_EVENT_TEXT_COMMIT ||
+                 event.eventType == CMCL_BACKEND_EVENT_TEXT_EDITING ||
+                 event.eventType == CMCL_BACKEND_EVENT_TEXT_CANDIDATES) {
                  Uint8 *discarded_text = NULL;
                  (void)OPENHARMONY_ReadAndReleaseText(
                      bridge, event.deviceId, (Uint32)event.code,
@@ -1491,25 +1491,25 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              return;
          }
          switch (event.eventType) {
-         case AMCL_BACKEND_EVENT_KEY:
+         case CMCL_BACKEND_EVENT_KEY:
              // `rawCode` is the platform hardware scan code when the platform
              // reported one. The legacy path could only ever pass the GLFW key
              // back as its own raw code, because the first translation dropped it.
              OPENHARMONY_SendKeyFromPlane(2, event.monotonicTimeNs, event.rawCode,
                                          (SDL_Scancode)event.code,
-                                         event.action == AMCL_BACKEND_ACTION_UP ? 0 :
-                                         (event.action == AMCL_BACKEND_ACTION_REPEAT ? 2 : 1));
+                                         event.action == CMCL_BACKEND_ACTION_UP ? 0 :
+                                         (event.action == CMCL_BACKEND_ACTION_REPEAT ? 2 : 1));
              break;
  
-         case AMCL_BACKEND_EVENT_BUTTON:
+         case CMCL_BACKEND_EVENT_BUTTON:
              if (input_window) {
                  OPENHARMONY_SendButtonFromPlane(2, event.deviceId, event.monotonicTimeNs,
                                                  input_window, (Uint8)event.code,
-                                                 event.action != AMCL_BACKEND_ACTION_UP);
+                                                 event.action != CMCL_BACKEND_ACTION_UP);
              }
              break;
  
-         case AMCL_BACKEND_EVENT_WHEEL:
+         case CMCL_BACKEND_EVENT_WHEEL:
              if (input_window) {
                  // Float straight through: the host deliberately does not
                  // quantise on this channel, because "one detent" is a GLFW
@@ -1520,7 +1520,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              }
              break;
  
-         case AMCL_BACKEND_EVENT_RESET:
+         case CMCL_BACKEND_EVENT_RESET:
              // typed恢复只清自己的键盘与鼠标来源；legacy持有继续有效。
 -            OPENHARMONY_ResetKeyPlane(2);
 -            OPENHARMONY_ResetButtonContributors(2, 0, false);
@@ -1534,7 +1534,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              host_baseline_valid = false;
              break;
  
-         case AMCL_BACKEND_EVENT_FOCUS:
+         case CMCL_BACKEND_EVENT_FOCUS:
              if (event.action == 0u) {
                  // SDL 的焦点清理会清公共键盘态，先同步撤销平面owner，防止恢复后首个Down被旧位吞掉。
 -                OPENHARMONY_ResetKeyPlane(3);
@@ -1547,11 +1547,11 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              }
              break;
  
-         case AMCL_BACKEND_EVENT_CAPTURE:
+         case CMCL_BACKEND_EVENT_CAPTURE:
              OPENHARMONY_ApplyTypedCapture(&event);
              break;
  
-         case AMCL_BACKEND_EVENT_RELATIVE:
+         case CMCL_BACKEND_EVENT_RELATIVE:
              if (OPENHARMONY_TypedRelativeCaptureGranted() &&
                  SDL_GetRelativeMouseMode() &&
                  (event.wheelX != 0.0f || event.wheelY != 0.0f)) {
@@ -1563,14 +1563,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              }
              break;
  
-         case AMCL_BACKEND_EVENT_DEVICE: {
+         case CMCL_BACKEND_EVENT_DEVICE: {
              const SDL_MouseID mouse_id =
                  OPENHARMONY_MouseIDFromHost(event.deviceId);
-             if (event.code == AMCL_DEVICE_ADDED) {
+             if (event.code == CMCL_DEVICE_ADDED) {
                  const char *name =
-                     event.resetReason == AMCL_DEVICE_CLASS_TOUCHPAD
+                     event.resetReason == CMCL_DEVICE_CLASS_TOUCHPAD
                          ? "OpenHarmony Touchpad"
-                         : (event.resetReason == AMCL_DEVICE_CLASS_MOUSE
+                         : (event.resetReason == CMCL_DEVICE_CLASS_MOUSE
                                 ? "OpenHarmony Mouse"
                                 : "OpenHarmony Pointer");
                  SDL_AddMouse(mouse_id, name);
@@ -1584,7 +1584,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              break;
          }
  
-         case AMCL_BACKEND_EVENT_SURFACE_CONTEXT:
+         case CMCL_BACKEND_EVENT_SURFACE_CONTEXT:
              /* Geometry is already consumed through the versioned NativeWindow
               * broker.  Retain the generation only to make the additive typed
               * ABI record an accepted, observable fact instead of treating a
@@ -1594,27 +1594,27 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              }
              break;
  
-         case AMCL_BACKEND_EVENT_TEXT_SESSION:
-             if (event.code == (Sint32)AMCL_TEXT_SESSION_ENDED ||
-                 event.code == (Sint32)AMCL_TEXT_SESSION_ABORTED) {
+         case CMCL_BACKEND_EVENT_TEXT_SESSION:
+             if (event.code == (Sint32)CMCL_TEXT_SESSION_ENDED ||
+                 event.code == (Sint32)CMCL_TEXT_SESSION_ABORTED) {
                  // SDL has no independent session token. Clearing the active
                  // composition is the only portable end/abort operation.
                  SDL_SendEditingText("", 0, 0);
              }
              break;
  
-         case AMCL_BACKEND_EVENT_TEXT_COMMIT: {
+         case CMCL_BACKEND_EVENT_TEXT_COMMIT: {
              Uint8 *text = NULL;
              if (!OPENHARMONY_ReadAndReleaseText(
                      bridge, event.deviceId, (Uint32)event.code, &text)) {
                  OPENHARMONY_RecordTextDegradation(
-                     "commit-read", &amcl_typed_text_degraded_editing);
+                     "commit-read", &cmcl_typed_text_degraded_editing);
                  break;
              }
              if (!OPENHARMONY_ValidUtf8Bytes(text, (Uint32)event.code) ||
                  memchr(text, 0, (size_t)event.code) != NULL) {
                  OPENHARMONY_RecordTextDegradation(
-                     "commit-invalid", &amcl_typed_text_degraded_editing);
+                     "commit-invalid", &cmcl_typed_text_degraded_editing);
              } else {
                  SDL_SendKeyboardText((const char *)text);
              }
@@ -1622,18 +1622,18 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              break;
          }
  
-         case AMCL_BACKEND_EVENT_TEXT_EDITING: {
+         case CMCL_BACKEND_EVENT_TEXT_EDITING: {
              Uint8 *text = NULL;
              if (!OPENHARMONY_ReadAndReleaseText(
                      bridge, event.deviceId, (Uint32)event.code, &text)) {
                  OPENHARMONY_RecordTextDegradation(
-                     "editing-read", &amcl_typed_text_degraded_editing);
+                     "editing-read", &cmcl_typed_text_degraded_editing);
                  break;
              }
              if (!OPENHARMONY_ValidUtf8Bytes(text, (Uint32)event.code) ||
                  memchr(text, 0, (size_t)event.code) != NULL) {
                  OPENHARMONY_RecordTextDegradation(
-                     "editing-invalid", &amcl_typed_text_degraded_editing);
+                     "editing-invalid", &cmcl_typed_text_degraded_editing);
              } else {
                  SDL_SendEditingText(
                      (const char *)text, (int)event.action,
@@ -1643,15 +1643,15 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              break;
          }
  
-         case AMCL_BACKEND_EVENT_TEXT_CANDIDATES:
+         case CMCL_BACKEND_EVENT_TEXT_CANDIDATES:
              OPENHARMONY_SendTypedCandidates(bridge, &event);
              break;
  
-         case AMCL_BACKEND_EVENT_TEXT_SELECTION:
+         case CMCL_BACKEND_EVENT_TEXT_SELECTION:
              // SDL3 has no standalone scalar selection event. Keep this
              // explicit rather than pretending the range is a preedit range.
              OPENHARMONY_RecordTextDegradation(
-                 "selection", &amcl_typed_text_degraded_selection);
+                 "selection", &cmcl_typed_text_degraded_selection);
              break;
  
          default:
@@ -1669,9 +1669,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      const bool typed_relative_owner = OPENHARMONY_GetTypedNext(bridge) != NULL;
          const Uint64 fence = bridge->InteractionFence();
          bridge->pump_budget = 1;
-         for (int budget = 0; budget < AMCL_PUMP_BUDGET; ++budget) {
-             if (!OPENHARMONY_AMCL_IsPresentedActive() ||
-                 !OPENHARMONY_AMCL_GetLiveInputWindow(presented_id)) break;
+         for (int budget = 0; budget < CMCL_PUMP_BUDGET; ++budget) {
+             if (!OPENHARMONY_CMCL_IsPresentedActive() ||
+                 !OPENHARMONY_CMCL_GetLiveInputWindow(presented_id)) break;
              const Uint64 legacy_order = bridge->LegacyPeekOrder();
              bridge->pump_order_limit = legacy_order < fence ? legacy_order : fence;
              bridge->pump_did_read = false;
@@ -1689,7 +1689,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  }
  
- void OPENHARMONY_AMCL_PumpEvents(void)
+ void OPENHARMONY_CMCL_PumpEvents(void)
  {
      /* Foreground reconciliation can synchronously dispatch focus/input events;
       * a watcher is allowed to destroy the presented window from that boundary.
@@ -1697,7 +1697,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
       * backend object. */
      SDL_Window *presented = OPENHARMONY_Window;
      const SDL_WindowID presented_id = presented ? presented->id : 0;
-     OPENHARMONY_AMCL_UpdatePresentedForeground();
+     OPENHARMONY_CMCL_UpdatePresentedForeground();
      presented = presented_id ? SDL_GetWindowFromID(presented_id) : NULL;
      /* A host-injected XComponent still carries native_xcomponent, but SDL did
       * not register the standalone XComponent callbacks in that mode. The host
@@ -1713,7 +1713,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
      /* Utility-only startup must not consume the host ring. Showing the
       * presented window is the activation commit point for both channels. */
-     if (!OPENHARMONY_AMCL_IsPresentedActive()) {
+     if (!OPENHARMONY_CMCL_IsPresentedActive()) {
          return;
      }
      OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
@@ -1727,10 +1727,10 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      OPENHARMONY_TypedSetActiveFn typed_set_active =
          OPENHARMONY_GetTypedSetActive(bridge);
      if (typed_set_active && !bridge->typed_activated) {
-         typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
+         typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
          bridge->typed_activated = true;
      }
-     OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
+     OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
      bool typed_relative_owner = OPENHARMONY_GetTypedNext(bridge) != NULL;
      if (bridge->InteractionFence) {
          OPENHARMONY_PumpOrderedEvents(bridge, presented_id);
@@ -1743,7 +1743,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      OPENHARMONY_PumpHostCursor(bridge, OPENHARMONY_GetTypedNext(bridge) != NULL);
  }
  
- void OPENHARMONY_AMCL_NotifyFramePresented(void)
+ void OPENHARMONY_CMCL_NotifyFramePresented(void)
  {
      if (!host_presented_active) {
          return;
@@ -1763,15 +1763,15 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          presented->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
          (!current_window || current_window == presented)) {
          /* 成功present的真实逻辑窗口与已采纳代次；辅助窗口和失败swap不推进触控屏障。 */
-         OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
-         bridge->NotifyFramePresentedForTarget((Uint64)presented->id, presented->internal->amcl_generation);
+         OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
+         bridge->NotifyFramePresentedForTarget((Uint64)presented->id, presented->internal->cmcl_generation);
      } else if (bridge && !bridge->NotifyFramePresentedForTarget && bridge->NotifyFramePresented) {
          /* 明确旧宿主兼容路径，不能用匿名present替新协议的精确目标解锁。 */
          bridge->NotifyFramePresented();
      }
  }
  
- void OPENHARMONY_AMCL_SetPresentedActive(bool active)
+ void OPENHARMONY_CMCL_SetPresentedActive(bool active)
  {
      if (!active && host_deactivation_draining) {
          return;
@@ -1813,7 +1813,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -        SDL_ResetKeyboard();
 +        OPENHARMONY_RetireControls(3, 0, false, true);
 +        /* SDL自己的来源仍按原ABI生命周期清理；不可让旧窗口安全兜底投向替换窗口。 */
-+        if (!release_window_id || OPENHARMONY_AMCL_GetInputWindow() == release_window) SDL_ResetKeyboard();
++        if (!release_window_id || OPENHARMONY_CMCL_GetInputWindow() == release_window) SDL_ResetKeyboard();
          /* Release before deactivating either consumer, and keep this helper
           * valid even when a repeated teardown already cleared the bits. */
 -        OPENHARMONY_ResetButtonContributors(3, 0, false);
@@ -1826,7 +1826,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              }
          }
      }
-     SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
+     SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
      if (presented && presented->internal &&
          presented->internal->native_xcomponent) {
          host_presented_active = false;
@@ -1838,7 +1838,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          if (active) {
              return;
          }
-         /* SDL-owned XComponent callbacks are not backed by the AMCL bridge;
+         /* SDL-owned XComponent callbacks are not backed by the CMCL bridge;
           * never resolve/deactivate a host ring merely because this standalone
           * window was hidden or its surface was destroyed. */
          return;
@@ -1853,11 +1853,11 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              bridge->SetActive(1);
              bridge->legacy_activated = true;
          }
-         OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
+         OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
          OPENHARMONY_TypedSetActiveFn typed_set_active =
              OPENHARMONY_GetTypedSetActive(bridge);
          if (typed_set_active && !bridge->typed_activated) {
-             typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
+             typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
              bridge->typed_activated = true;
          }
          return;
@@ -1867,11 +1867,11 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          OPENHARMONY_GetTypedSetActive(bridge);
      if (bridge && bridge->typed_activated) {
          if (typed_set_active) {
-             typed_set_active(AMCL_BACKEND_ID_SDL3, 0);
+             typed_set_active(CMCL_BACKEND_ID_SDL3, 0);
          }
          bridge->typed_activated = false;
      }
-     OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, NULL);
+     OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, NULL);
      if (bridge && bridge->legacy_activated && bridge->SetActive) {
          bridge->SetActive(0);
          bridge->legacy_activated = false;
@@ -1881,14 +1881,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      host_baseline_valid = false;
  }
  
- bool OPENHARMONY_AMCL_IsPresentedActive(void)
+ bool OPENHARMONY_CMCL_IsPresentedActive(void)
  {
-     SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
+     SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
      SDL_Window *presented = OPENHARMONY_Window;
      if (videodata && presented && presented->internal &&
          presented->internal->native_xcomponent) {
          /* SDL-owned XComponent input is delivered directly by the native
-          * callbacks, not through the AMCL host bridge.  Keep its activation
+          * callbacks, not through the CMCL host bridge.  Keep its activation
           * bit separate from host_presented_active (which intentionally stays
           * false for that path). */
          return videodata->presented_input_active;
@@ -1896,19 +1896,19 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      return host_presented_active;
  }
  
- static bool OPENHARMONY_AMCL_HostIsForeground(void)
+ static bool OPENHARMONY_CMCL_HostIsForeground(void)
  {
      SDL_Window *window = OPENHARMONY_Window;
      if (!window || !window->internal) return false;
-     const AMCL_NativeWindowLeaseBrokerV2 *broker =
-         (const AMCL_NativeWindowLeaseBrokerV2 *)window->internal->native_window_lease_broker;
+     const CMCL_NativeWindowLeaseBrokerV2 *broker =
+         (const CMCL_NativeWindowLeaseBrokerV2 *)window->internal->native_window_lease_broker;
      // SDL 自己拥有的 XComponent 继续由其回调授权；host 注入窗口要求可验证的实时尾表。
      if (!broker) return window->internal->native_xcomponent != NULL;
-     return broker->abiVersion == 2u && broker->structSize >= AMCL_INPUT_FOREGROUND_BROKER_SIZE &&
+     return broker->abiVersion == 2u && broker->structSize >= CMCL_INPUT_FOREGROUND_BROKER_SIZE &&
          broker->peekInputForeground && broker->peekInputForeground() == 1u;
  }
  
- void OPENHARMONY_AMCL_UpdatePresentedForeground(void)
+ void OPENHARMONY_CMCL_UpdatePresentedForeground(void)
  {
  #ifdef SDL_VIDEO_OPENGL_EGL
      SDL_Window *window = OPENHARMONY_Window;
@@ -1917,22 +1917,22 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
          window->internal->shown &&
          window->internal->surface_state == OPENHARMONY_SURFACE_READY &&
-         !window->internal->amcl_surface_suspended &&
+         !window->internal->cmcl_surface_suspended &&
          (!(window->flags & SDL_WINDOW_OPENGL) ||
           window->internal->egl_surface != EGL_NO_SURFACE) &&
-         OPENHARMONY_AMCL_HostIsForeground()) {
+         OPENHARMONY_CMCL_HostIsForeground()) {
          if (window->internal->native_xcomponent) {
              return;
          }
          if (window->internal->native_window_lease_broker) {
              Uint64 published_generation = 0;
              unsigned int published_state =
-                 AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
+                 CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
              should_be_active =
-                 OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
+                 OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
                      &published_generation, &published_state) &&
-                 published_generation == window->internal->amcl_generation &&
-                 published_state == AMCL_NATIVE_WINDOW_PUBLICATION_READY;
+                 published_generation == window->internal->cmcl_generation &&
+                 published_state == CMCL_NATIVE_WINDOW_PUBLICATION_READY;
          } else {
              /* A host-injected window without a broker is never an input
               * authority.  Do not infer lifecycle from a borrowed pointer. */
@@ -1940,12 +1940,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          }
      }
      if (should_be_active != host_presented_active) {
-         OPENHARMONY_AMCL_SetPresentedActive(should_be_active);
+         OPENHARMONY_CMCL_SetPresentedActive(should_be_active);
      }
      if (should_be_active && host_presented_active) {
          /* SetPresentedActive仅在布尔边沿执行；同窗geometry采纳仍须发布新的输入目标代次。 */
          window = OPENHARMONY_Window;
-         OPENHARMONY_AMCL_PublishTouchInputTarget(OPENHARMONY_GetHostBridge(), window);
+         OPENHARMONY_CMCL_PublishTouchInputTarget(OPENHARMONY_GetHostBridge(), window);
      }
      if (window && window->internal &&
          window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
@@ -2003,15 +2003,15 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      if (!enabled) {
          /* Authority is scoped to exactly one core->driver disable attempt,
           * including attempts made while the presented window is disappearing. */
-         host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+         host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
      }
      SDL_VideoDevice *video = SDL_GetVideoDevice();
      const bool driver_teardown = video && video->is_quitting;
      const bool message_box = SDL_GetMessageBoxCount() > 0;
      OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
-     SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
+     SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
  
-     if (!enabled && disable_authority != AMCL_RELATIVE_DISABLE_NONE) {
+     if (!enabled && disable_authority != CMCL_RELATIVE_DISABLE_NONE) {
          /* Focus/capture loss suspends only SDL's derived active bit.  The SDL
           * per-window flag and bridge grabbed value both remain the application's
           * request; the typed CAPTURE tuple independently carries host-active. */
@@ -2132,18 +2132,18 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      return true;  // host owns whether anything is drawn.
  }
  
- void OPENHARMONY_AMCL_InitMouse(void)
+ void OPENHARMONY_CMCL_InitMouse(void)
  {
      OPENHARMONY_ResetHostBridgeForPid();
 +    OPENHARMONY_CloseControl();
      /* A new SDL video lifetime starts inactive even if a previous lifetime
       * ended through an abbreviated teardown.  Explicitly close both host
       * consumers before clearing the local activation bits. */
-     if (SDL_GetAtomicInt(&host_bridge_state) == AMCL_BRIDGE_READY) {
+     if (SDL_GetAtomicInt(&host_bridge_state) == CMCL_BRIDGE_READY) {
          OPENHARMONY_TypedSetActiveFn typed_set_active =
              OPENHARMONY_GetTypedSetActive(&host_bridge);
          if (host_bridge.typed_activated && typed_set_active) {
-             typed_set_active(AMCL_BACKEND_ID_SDL3, 0);
+             typed_set_active(CMCL_BACKEND_ID_SDL3, 0);
          }
          if (host_bridge.legacy_activated && host_bridge.SetActive) {
              host_bridge.SetActive(0);
@@ -2154,7 +2154,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      host_presented_active = false;
      host_capture_requested = false;
      host_capture_active = false;
-     host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+     host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
      host_surface_context_generation = 0u;
      host_unclassified_relative_release_count = 0u;
      SDL_Mouse *mouse = SDL_GetMouse();
@@ -2177,12 +2177,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      host_baseline_valid = false;
  }
  
- void OPENHARMONY_AMCL_QuitMouse(void)
+ void OPENHARMONY_CMCL_QuitMouse(void)
  {
      // The SDL window still exists while the mouse driver quits, so release first. SetActive(0)
      // then discards every pending pre-present transaction and aligns the consumer to "now";
      // neither a held button nor an old token may cross into the next SDL window generation.
-     OPENHARMONY_AMCL_SetPresentedActive(false);
+     OPENHARMONY_CMCL_SetPresentedActive(false);
 +    OPENHARMONY_CloseControl();
      /* SDL_QuitMouse() skips the backend false hook when host loss already made
       * the global relative bit false.  Teardown nevertheless ends the retained
@@ -2193,7 +2193,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
      host_capture_requested = false;
      host_capture_active = false;
-     host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+     host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
      host_baseline_valid = false;
  }
  
@@ -2216,42 +2216,42 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // the host may retire it immediately after publication.  The broker descriptor
  // is process-lifetime storage owned by the XComponent host and performs the
  // reference operation back in that owner image.
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_ENV "AMCL_NATIVE_WINDOW_LEASE_BROKER"
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION 2u
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_ENV "CMCL_NATIVE_WINDOW_LEASE_BROKER"
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION 2u
  
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE \
-     ((Uint32)(offsetof(AMCL_NativeWindowLeaseBrokerV2, endInputPublication) + \
-               sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication)))
- #define AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE \
-     ((Uint32)(offsetof(AMCL_NativeWindowLeaseBrokerV2, peekState) + \
-               sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->peekState)))
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE \
+     ((Uint32)(offsetof(CMCL_NativeWindowLeaseBrokerV2, endInputPublication) + \
+               sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication)))
+ #define CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE \
+     ((Uint32)(offsetof(CMCL_NativeWindowLeaseBrokerV2, peekState) + \
+               sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->peekState)))
  
  /* Keep the private SDL mirror mechanically self-consistent.  The host side
   * has the same C layout assertions in its shared ABI header; these checks do
   * not make a foreign pointer safe by themselves, but they prevent an SDL-only
   * field insertion/reordering from silently changing the wire contract. */
- SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_acquire_offset,
-                         offsetof(AMCL_NativeWindowLeaseBrokerV2, acquire) ==
+ SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_acquire_offset,
+                         offsetof(CMCL_NativeWindowLeaseBrokerV2, acquire) ==
                              sizeof(Uint32) * 2);
- SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_release_offset,
-                         offsetof(AMCL_NativeWindowLeaseBrokerV2, release) ==
-                             offsetof(AMCL_NativeWindowLeaseBrokerV2, acquire) +
-                                 sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->acquire));
- SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_core_layout,
-                         AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ==
-                             offsetof(AMCL_NativeWindowLeaseBrokerV2, endInputPublication) +
-                                 sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication));
- SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_tail_layout,
-                         AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE <=
-                             sizeof(AMCL_NativeWindowLeaseBrokerV2));
- SDL_COMPILE_TIME_ASSERT(amcl_presentation_broker_tail_layout,
-                         AMCL_PRESENTATION_BROKER_SIZE <= sizeof(AMCL_NativeWindowLeaseBrokerV2));
+ SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_release_offset,
+                         offsetof(CMCL_NativeWindowLeaseBrokerV2, release) ==
+                             offsetof(CMCL_NativeWindowLeaseBrokerV2, acquire) +
+                                 sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->acquire));
+ SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_core_layout,
+                         CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ==
+                             offsetof(CMCL_NativeWindowLeaseBrokerV2, endInputPublication) +
+                                 sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication));
+ SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_tail_layout,
+                         CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE <=
+                             sizeof(CMCL_NativeWindowLeaseBrokerV2));
+ SDL_COMPILE_TIME_ASSERT(cmcl_presentation_broker_tail_layout,
+                         CMCL_PRESENTATION_BROKER_SIZE <= sizeof(CMCL_NativeWindowLeaseBrokerV2));
  
- static bool OPENHARMONY_AMCL_BrokerDescriptorValid(
-     const AMCL_NativeWindowLeaseBrokerV2 *broker)
+ static bool OPENHARMONY_CMCL_BrokerDescriptorValid(
+     const CMCL_NativeWindowLeaseBrokerV2 *broker)
  {
-     if (!broker || broker->abiVersion != AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION ||
-         broker->structSize < AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ||
+     if (!broker || broker->abiVersion != CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION ||
+         broker->structSize < CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ||
          !broker->acquire || !broker->release ||
          !broker->beginInputPublication || !broker->endInputPublication) {
          return false;
@@ -2261,93 +2261,93 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
       * so the atomic generation/state pair is mandatory for this consumer.
       * Accepting a core-only v2 descriptor would make Peek return a permanent
       * zero epoch and silently disable surface recovery. */
-     if (broker->structSize < AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ||
+     if (broker->structSize < CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ||
          !broker->peekGeneration || !broker->peekState) {
          return false;
      }
      return true;
  }
  
- static bool OPENHARMONY_AMCL_BrokerHasPeek(
-     const AMCL_NativeWindowLeaseBrokerV2 *broker)
+ static bool OPENHARMONY_CMCL_BrokerHasPeek(
+     const CMCL_NativeWindowLeaseBrokerV2 *broker)
  {
-     return OPENHARMONY_AMCL_BrokerDescriptorValid(broker) &&
+     return OPENHARMONY_CMCL_BrokerDescriptorValid(broker) &&
             broker->peekGeneration && broker->peekState;
  }
  
- static void *amcl_native_window_lease_broker_atomic;
- static SDL_AtomicInt amcl_native_window_lease_broker_rejected;
- static SDL_AtomicInt amcl_native_window_lease_broker_present;
- static SDL_AtomicInt amcl_native_window_lease_broker_pid;
+ static void *cmcl_native_window_lease_broker_atomic;
+ static SDL_AtomicInt cmcl_native_window_lease_broker_rejected;
+ static SDL_AtomicInt cmcl_native_window_lease_broker_present;
+ static SDL_AtomicInt cmcl_native_window_lease_broker_pid;
  
- static SDL_VideoData *OPENHARMONY_AMCL_GetVideoData(void)
+ static SDL_VideoData *OPENHARMONY_CMCL_GetVideoData(void)
  {
      SDL_VideoDevice *device = SDL_GetVideoDevice();
      return device ? (SDL_VideoData *)device->internal : NULL;
  }
  
- static const AMCL_NativeWindowLeaseBrokerV2 *OPENHARMONY_AMCL_ResolveLeaseBroker(void)
+ static const CMCL_NativeWindowLeaseBrokerV2 *OPENHARMONY_CMCL_ResolveLeaseBroker(void)
  {
      const int current_pid = (int)getpid();
-     const int cached_pid = SDL_GetAtomicInt(&amcl_native_window_lease_broker_pid);
+     const int cached_pid = SDL_GetAtomicInt(&cmcl_native_window_lease_broker_pid);
      if (cached_pid != current_pid &&
-         SDL_CompareAndSwapAtomicInt(&amcl_native_window_lease_broker_pid,
+         SDL_CompareAndSwapAtomicInt(&cmcl_native_window_lease_broker_pid,
                                      cached_pid, current_pid)) {
          /* A forked launcher child inherits the parent's static address space,
           * but not necessarily the host publication. Force a fresh descriptor
           * parse in the child. */
-         SDL_SetAtomicPointer(&amcl_native_window_lease_broker_atomic, NULL);
-         SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 0);
-         SDL_SetAtomicInt(&amcl_native_window_lease_broker_present, 0);
+         SDL_SetAtomicPointer(&cmcl_native_window_lease_broker_atomic, NULL);
+         SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 0);
+         SDL_SetAtomicInt(&cmcl_native_window_lease_broker_present, 0);
      }
-     const AMCL_NativeWindowLeaseBrokerV2 *cached =
-         (const AMCL_NativeWindowLeaseBrokerV2 *)SDL_GetAtomicPointer(
-             &amcl_native_window_lease_broker_atomic);
+     const CMCL_NativeWindowLeaseBrokerV2 *cached =
+         (const CMCL_NativeWindowLeaseBrokerV2 *)SDL_GetAtomicPointer(
+             &cmcl_native_window_lease_broker_atomic);
      if (cached) {
          return cached;
      }
  
-     const char *encoded = SDL_getenv_unsafe(AMCL_NATIVE_WINDOW_LEASE_BROKER_ENV);
+     const char *encoded = SDL_getenv_unsafe(CMCL_NATIVE_WINDOW_LEASE_BROKER_ENV);
      if (!encoded || !*encoded) {
          return NULL;
      }
-     SDL_SetAtomicInt(&amcl_native_window_lease_broker_present, 1);
+     SDL_SetAtomicInt(&cmcl_native_window_lease_broker_present, 1);
  
      char descriptor[128];
      SDL_strlcpy(descriptor, encoded, sizeof(descriptor));
      char *colon = SDL_strchr(descriptor, ':');
      if (!colon) {
-         SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
+         SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
          return NULL;
      }
      *colon = '\0';
      char *end = NULL;
      const unsigned long abi = SDL_strtoul(descriptor, &end, 10);
      if (!end || end == descriptor || *end != '\0' ||
-         abi != AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION) {
-         SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
+         abi != CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION) {
+         SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
          return NULL;
      }
      const unsigned long long raw = SDL_strtoull(colon + 1, &end, 0);
      if (!end || end == (colon + 1) || *end != '\0' || raw == 0) {
-         SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
+         SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
          return NULL;
      }
  
-     const AMCL_NativeWindowLeaseBrokerV2 *broker =
-         (const AMCL_NativeWindowLeaseBrokerV2 *)(uintptr_t)raw;
-     if (!OPENHARMONY_AMCL_BrokerDescriptorValid(broker)) {
-         SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
+     const CMCL_NativeWindowLeaseBrokerV2 *broker =
+         (const CMCL_NativeWindowLeaseBrokerV2 *)(uintptr_t)raw;
+     if (!OPENHARMONY_CMCL_BrokerDescriptorValid(broker)) {
+         SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
          return NULL;
      }
-     SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 0);
+     SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 0);
      SDL_MemoryBarrierRelease();
-     SDL_SetAtomicPointer(&amcl_native_window_lease_broker_atomic,
+     SDL_SetAtomicPointer(&cmcl_native_window_lease_broker_atomic,
                           (void *)broker);
      return broker;
  }
  
- static bool OPENHARMONY_AMCL_AcquireNativeWindowLeaseInternal(
+ static bool OPENHARMONY_CMCL_AcquireNativeWindowLeaseInternal(
      SDL_WindowData *data, int *width, int *height, Uint64 *generation,
      bool steady_state, bool *new_reference)
  {
@@ -2371,57 +2371,57 @@ new file mode 100644
 @@ -0,0 +1,107 @@
 +// 三种实际ABI共用的末级控制贡献端口。只有neutral owner持有归约状态；调用者只保存
 +// 不复用consumer句柄、实际ABI缓存与回调。此私有C表不改变公共Core/旧事件的前缀语义。
-+#ifndef AMCL_CONTROL_DELIVERY_H
-+#define AMCL_CONTROL_DELIVERY_H
++#ifndef CMCL_CONTROL_DELIVERY_H
++#define CMCL_CONTROL_DELIVERY_H
 +#include <stdint.h>
 +#include <stddef.h>
 +#ifdef __cplusplus
 +extern "C" {
 +#endif
 +#if defined(__GNUC__)
-+#define AMCL_CONTROL_PUBLIC __attribute__((visibility("default")))
++#define CMCL_CONTROL_PUBLIC __attribute__((visibility("default")))
 +#else
-+#define AMCL_CONTROL_PUBLIC
++#define CMCL_CONTROL_PUBLIC
 +#endif
-+#define AMCL_CONTROL_MAGIC UINT64_C(0x414d434c434f4e31)
-+#define AMCL_CONTROL_VERSION 1u
-+#define AMCL_CONTROL_ENV "AMCL_CONTROL_DELIVERY_V1"
-+#define AMCL_CONTROL_PREFIX "AMCLCONTROL:1:"
-+enum AmclControlResult { AMCL_CONTROL_REJECTED=-1, AMCL_CONTROL_STALE=-2,
-+    AMCL_CONTROL_PRESSURE=-3, AMCL_CONTROL_NOT_READY=-4,
-+    AMCL_CONTROL_ACCEPTED_NO_EDGE=0, AMCL_CONTROL_EDGE=1 };
-+enum AmclControlKind { AMCL_CONTROL_KEY=1, AMCL_CONTROL_BUTTON=2 };
++#define CMCL_CONTROL_MAGIC UINT64_C(0x414d434c434f4e31)
++#define CMCL_CONTROL_VERSION 1u
++#define CMCL_CONTROL_ENV "CMCL_CONTROL_DELIVERY_V1"
++#define CMCL_CONTROL_PREFIX "CMCLCONTROL:1:"
++enum CmclControlResult { CMCL_CONTROL_REJECTED=-1, CMCL_CONTROL_STALE=-2,
++    CMCL_CONTROL_PRESSURE=-3, CMCL_CONTROL_NOT_READY=-4,
++    CMCL_CONTROL_ACCEPTED_NO_EDGE=0, CMCL_CONTROL_EDGE=1 };
++enum CmclControlKind { CMCL_CONTROL_KEY=1, CMCL_CONTROL_BUTTON=2 };
 +// 与GLFW/L2既有action一致；SDL只在此边缘把UP/DOWN转换，不能再次解释来源持有。
-+enum AmclControlAction { AMCL_CONTROL_UP=0, AMCL_CONTROL_DOWN=1, AMCL_CONTROL_REPEAT=2 };
++enum CmclControlAction { CMCL_CONTROL_UP=0, CMCL_CONTROL_DOWN=1, CMCL_CONTROL_REPEAT=2 };
 +// Aggregate表示上游已经汇总的一份贡献；SDL设备按钮与未来contact保留独立owner。
-+enum AmclControlClass { AMCL_CONTROL_LEGACY=1, AMCL_CONTROL_TYPED=2,
-+    AMCL_CONTROL_TYPED_DEVICE=3, AMCL_CONTROL_CONTACT=4 };
-+#define AMCL_CONTROL_MASK_LEGACY 1u
-+#define AMCL_CONTROL_MASK_TYPED 6u
-+#define AMCL_CONTROL_MASK_ALL 15u
++enum CmclControlClass { CMCL_CONTROL_LEGACY=1, CMCL_CONTROL_TYPED=2,
++    CMCL_CONTROL_TYPED_DEVICE=3, CMCL_CONTROL_CONTACT=4 };
++#define CMCL_CONTROL_MASK_LEGACY 1u
++#define CMCL_CONTROL_MASK_TYPED 6u
++#define CMCL_CONTROL_MASK_ALL 15u
 +// STATE_ONLY仅证明ABI缓存已应用且保留ticket；L2 enqueue不属于PULL_COMMITTED，
 +// 该端须直到真实Mouse/Keyboard next领取才终结。SDL的PULL_COMMITTED只证明其
 +// SDL_Send*队列/ABI出口交接，不能宣传为游戏SDL_PollEvent已经处理。
-+enum AmclControlCompletion { AMCL_CONTROL_STATE_ONLY=0, AMCL_CONTROL_CALLBACK_RETURNED=1,
-+    AMCL_CONTROL_PULL_COMMITTED=2, AMCL_CONTROL_STATE_FINAL=3,
-+    AMCL_CONTROL_UNCERTAIN=4, AMCL_CONTROL_DISCARDED=5 };
-+typedef struct AmclControlEmissionV1 {
++enum CmclControlCompletion { CMCL_CONTROL_STATE_ONLY=0, CMCL_CONTROL_CALLBACK_RETURNED=1,
++    CMCL_CONTROL_PULL_COMMITTED=2, CMCL_CONTROL_STATE_FINAL=3,
++    CMCL_CONTROL_UNCERTAIN=4, CMCL_CONTROL_DISCARDED=5 };
++typedef struct CmclControlEmissionV1 {
 +    // ABI边缘只复制这份冻结记录，complete/validate不得换成current target/consumer。
 +    // size须为完整V1，code/scanCode是本consumer后端命名空间，action为最终交付边沿。
 +    uint32_t size,kind;
 +    int32_t code,scanCode,action;
 +    uint32_t reserved;
 +    uint64_t consumer,activation,revision,ticket,target;
-+} AmclControlEmissionV1;
-+typedef struct AmclControlSnapshotV1 {
++} CmclControlEmissionV1;
++typedef struct CmclControlSnapshotV1 {
 +    // 统计带原consumer/session/activation/target；计数分别表示cache、callback返回、
 +    // 实际pull出口/队列交接及合法getter读取，任何一列均不代替“游戏业务已经处理”。
 +    uint32_t size,backend;
 +    uint64_t consumer,gameSession,activation,target;
 +    uint64_t accepted,noEdge,edges,callbackReturned,pullCommitted,stateOnly;
 +    uint64_t legalPollReads,pollMismatches,staleCompletions,lastCompletedActivation,uncertain,discarded;
-+} AmclControlSnapshotV1;
-+typedef struct AmclControlDeliveryPortV1 {
++} CmclControlSnapshotV1;
++typedef struct CmclControlDeliveryPortV1 {
 +    uint64_t magic;
 +    uint32_t version,size,pid,reserved;
 +    // 同一neutral owner的公共Core表身份；验证还必须经过既有owner descriptor，不能只核pid。
@@ -2437,20 +2437,20 @@ new file mode 100644
 +    // apply提交一份来源变化；Rejected不配对、NoEdge真实共持、Edge附须claim的冻结票。
 +    // 候选分配/容量失败不建立假owner；此处成功不证明cache/callback/queue/游戏读取成功。
 +    int32_t (*apply)(uint64_t consumer,uint32_t contributionClass,uint64_t owner,
-+        uint32_t kind,int32_t code,int32_t scanCode,int32_t action,AmclControlEmissionV1* emission);
++        uint32_t kind,int32_t code,int32_t scanCode,int32_t action,CmclControlEmissionV1* emission);
 +    // retire先一次摘本批旧owner，nextRetired随后逐ticket核reentry新holder，不在锁内输出。
 +    int32_t (*retire)(uint64_t consumer,uint32_t classMask,uint64_t owner,int32_t onlyOwner);
 +    // L2 keyboard/mouse能力寿命独立：kind=0全部，1键盘，2鼠标；单kind不退休兄弟记录。
 +    int32_t (*retireKind)(uint64_t consumer,uint32_t classMask,uint64_t owner,int32_t onlyOwner,uint32_t kind);
 +    // 每次领取一张仍有效的退休计划；空为NoEdge，目标或贡献已变的旧计划在内部丢弃。
-+    int32_t (*nextRetired)(uint64_t consumer,AmclControlEmissionV1* emission);
++    int32_t (*nextRetired)(uint64_t consumer,CmclControlEmissionV1* emission);
 +    // 一次性执行围栏：完整记录/当前资格成立才Edge；重复claim拒绝，旧目标/activation为STALE。
-+    int32_t (*claim)(const AmclControlEmissionV1* emission);
++    int32_t (*claim)(const CmclControlEmissionV1* emission);
 +    // 同步SDK hook可在缓存写回/Push之前再次只读核原ticket；不是重复领取或重新绑定。
-+    int32_t (*validate)(const AmclControlEmissionV1* emission);
++    int32_t (*validate)(const CmclControlEmissionV1* emission);
 +    // 输入原票及真实完成阶段；phase0保票，终结阶段摘票。旧callback返回可记原事实，
 +    // 但不能覆盖重入后的observed状态；失败/不确定不伪造cache或事件交接。
-+    int32_t (*complete)(const AmclControlEmissionV1* emission,uint32_t phase);
++    int32_t (*complete)(const CmclControlEmissionV1* emission,uint32_t phase);
 +    // 只读accepted desired（0/1）；负值明确失败，不应以C布尔转换把STALE解释为按住。
 +    int32_t (*query)(uint64_t consumer,uint32_t kind,int32_t code);
 +    // query为接受贡献，queryDelivered仅为已获phase0证据的ABI缓存，两种口径不可混用。
@@ -2461,17 +2461,17 @@ new file mode 100644
 +    // legalPollReads按getter调用计，mismatch按已登记control差异计，绝不推进owner或事件。
 +    int32_t (*observePollView)(uint64_t consumer,uint32_t kind,const uint8_t* states,uint32_t count);
 +    // 输出完整V1诊断快照，不消费任何队列或推进ticket；调用者须核返回结果，不用旧输出。
-+    int32_t (*snapshot)(uint64_t consumer,AmclControlSnapshotV1* output);
++    int32_t (*snapshot)(uint64_t consumer,CmclControlSnapshotV1* output);
 +    // activation耗尽时永久关闭此handle；绝不回绕成旧activation。
 +    void (*abandon)(uint64_t consumer);
-+} AmclControlDeliveryPortV1;
++} CmclControlDeliveryPortV1;
 +// 表与registry在module早期发布时初始化，进程内不可变；fork child明确拒绝继承，
 +// Getter返回NULL，所有旧handle操作在任何继承mutex之前返回STALE/NOT_READY。
-+AMCL_CONTROL_PUBLIC const AmclControlDeliveryPortV1* amclControlDeliveryGetPortV1(void);
++CMCL_CONTROL_PUBLIC const CmclControlDeliveryPortV1* cmclControlDeliveryGetPortV1(void);
 +// 只由既有中立bridge的冻结游戏会话入口调用；重复同session幂等，不能换掉借出的owner。
-+AMCL_CONTROL_PUBLIC int32_t amclControlDeliveryBindSessionV1(uint64_t gameSession);
++CMCL_CONTROL_PUBLIC int32_t cmclControlDeliveryBindSessionV1(uint64_t gameSession);
 +// module Init早于JVM线程的既有发布点调用；描述符只包含同owner getter地址，重复无写入。
-+AMCL_CONTROL_PUBLIC void amclControlDeliveryPublishV1(void);
++CMCL_CONTROL_PUBLIC void cmclControlDeliveryPublishV1(void);
 +#ifdef __cplusplus
 +}
 +#endif
@@ -2483,8 +2483,8 @@ new file mode 100644
 @@ -0,0 +1,96 @@
 +// 跨namespace的薄C身份检查层，仅发现/验证neutral生产端口，不复制任何owner或归约状态。
 +// SDL/L2在自己的合法初始化点使用；缺席与损坏分开，坏描述符不能绕dlsym另开第二份owner。
-+#ifndef AMCL_CONTROL_DELIVERY_CLIENT_H
-+#define AMCL_CONTROL_DELIVERY_CLIENT_H
++#ifndef CMCL_CONTROL_DELIVERY_CLIENT_H
++#define CMCL_CONTROL_DELIVERY_CLIENT_H
 +#include "control_delivery.h"
 +#include <stdlib.h>
 +#include <string.h>
@@ -2501,11 +2501,11 @@ new file mode 100644
 +#ifndef _WIN32
 +// dl_iterate_phdr的一次只读查询上下文：address为待调用函数地址，executable仅由
 +// 实际PT_LOAD/PF_X覆盖事实置true。不持有DSO引用，调用方另负责进程期pin。
-+typedef struct AmclControlAddressCheck {uintptr_t address;int executable;} AmclControlAddressCheck;
++typedef struct CmclControlAddressCheck {uintptr_t address;int executable;} CmclControlAddressCheck;
 +// 输入为加载器枚举的单个映像及上述上下文；找到可执行段就停止枚举并返回1。
 +// 段起点先防整数溢出，不按函数名/PID猜可执行资格，也不把未覆盖地址当成功。
-+static int amclControlVisitExecutable(struct dl_phdr_info* info,size_t size,void* data){
-+    AmclControlAddressCheck* check=(AmclControlAddressCheck*)data;(void)size;
++static int cmclControlVisitExecutable(struct dl_phdr_info* info,size_t size,void* data){
++    CmclControlAddressCheck* check=(CmclControlAddressCheck*)data;(void)size;
 +    for(size_t i=0;i<info->dlpi_phnum;++i){const ElfW(Phdr)* p=&info->dlpi_phdr[i];
 +        if(p->p_type!=PT_LOAD||!(p->p_flags&PF_X)||p->p_vaddr>UINTPTR_MAX-(uintptr_t)info->dlpi_addr)continue;
 +        const uintptr_t start=(uintptr_t)info->dlpi_addr+(uintptr_t)p->p_vaddr;
@@ -2516,7 +2516,7 @@ new file mode 100644
 +// 输入为函数地址和已经选定的neutral映像base，输出只表示同映像且可执行。
 +// Windows核实际HMODULE/提交页面权限，POSIX核dladdr base和真实ELF PT_LOAD/PF_X。
 +// 不打开/卸载库、不执行被检函数；借出的表/函数必须由既有进程owner保持活着。
-+static inline int amclControlAddressInOwner(uintptr_t address,uintptr_t expectedBase){
++static inline int cmclControlAddressInOwner(uintptr_t address,uintptr_t expectedBase){
 +    if(!address)return 0;
 +#ifdef _WIN32
 +    HMODULE module=NULL;MEMORY_BASIC_INFORMATION region;
@@ -2525,9 +2525,9 @@ new file mode 100644
 +    const DWORD access=region.Protect&0xff;
 +    return region.State==MEM_COMMIT&&(access==PAGE_EXECUTE||access==PAGE_EXECUTE_READ||access==PAGE_EXECUTE_READWRITE||access==PAGE_EXECUTE_WRITECOPY);
 +#else
-+    Dl_info info;AmclControlAddressCheck check={address,0};
++    Dl_info info;CmclControlAddressCheck check={address,0};
 +    if(!dladdr((const void*)address,&info)||(uintptr_t)info.dli_fbase!=expectedBase)return 0;
-+    dl_iterate_phdr(amclControlVisitExecutable,&check);return check.executable;
++    dl_iterate_phdr(cmclControlVisitExecutable,&check);return check.executable;
 +#endif
 +}
 +
@@ -2537,44 +2537,44 @@ new file mode 100644
 +// 表随后核完整V1布局、当前OS PID、逐函数同映像/exec，并通过公共Core descriptor
 +// verifyOwner确认唯一owner。成功只证明port可借，不证明资源/游戏消费者Ready。
 +// 不增加DSO引用，因此调用者只能在进程宿主pin该映像的既有寿命内使用返回指针。
-+static inline int32_t amclControlDeliveryResolveV1(const AmclControlDeliveryPortV1** out){
-+    if(out)*out=NULL;if(!out)return AMCL_CONTROL_REJECTED;
-+    const char* description=getenv(AMCL_CONTROL_ENV);if(!description)return AMCL_CONTROL_NOT_READY;
-+    if(strncmp(description,AMCL_CONTROL_PREFIX,sizeof(AMCL_CONTROL_PREFIX)-1)!=0)return AMCL_CONTROL_REJECTED;
-+    const char* number=description+sizeof(AMCL_CONTROL_PREFIX)-1;
-+    if(*number<'0'||*number>'9')return AMCL_CONTROL_REJECTED;
++static inline int32_t cmclControlDeliveryResolveV1(const CmclControlDeliveryPortV1** out){
++    if(out)*out=NULL;if(!out)return CMCL_CONTROL_REJECTED;
++    const char* description=getenv(CMCL_CONTROL_ENV);if(!description)return CMCL_CONTROL_NOT_READY;
++    if(strncmp(description,CMCL_CONTROL_PREFIX,sizeof(CMCL_CONTROL_PREFIX)-1)!=0)return CMCL_CONTROL_REJECTED;
++    const char* number=description+sizeof(CMCL_CONTROL_PREFIX)-1;
++    if(*number<'0'||*number>'9')return CMCL_CONTROL_REJECTED;
 +    char* end=NULL;errno=0;const unsigned long long parsed=strtoull(number,&end,10);
-+    if(errno||end==number||*end||!parsed||parsed>=UINTPTR_MAX)return AMCL_CONTROL_REJECTED;
++    if(errno||end==number||*end||!parsed||parsed>=UINTPTR_MAX)return CMCL_CONTROL_REJECTED;
 +    const uintptr_t address=(uintptr_t)parsed;uintptr_t base=0;uint32_t process=0;
 +#ifdef _WIN32
 +    HMODULE module=NULL;
 +    if(!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)address,&module)||
-+       (uintptr_t)GetProcAddress(module,"amclControlDeliveryGetPortV1")!=address)return AMCL_CONTROL_REJECTED;
++       (uintptr_t)GetProcAddress(module,"cmclControlDeliveryGetPortV1")!=address)return CMCL_CONTROL_REJECTED;
 +    base=(uintptr_t)module;process=(uint32_t)_getpid();
 +#else
 +    Dl_info info;
-+    if(!dladdr((const void*)address,&info)||info.dli_saddr!=(void*)address||!info.dli_sname||strcmp(info.dli_sname,"amclControlDeliveryGetPortV1")!=0)return AMCL_CONTROL_REJECTED;
++    if(!dladdr((const void*)address,&info)||info.dli_saddr!=(void*)address||!info.dli_sname||strcmp(info.dli_sname,"cmclControlDeliveryGetPortV1")!=0)return CMCL_CONTROL_REJECTED;
 +    const char* leaf=info.dli_fname?strrchr(info.dli_fname,'/'):NULL;leaf=leaf?leaf+1:info.dli_fname;
-+#ifndef AMCL_CONTROL_DELIVERY_HOST_TESTING
-+    if(!leaf||strcmp(leaf,"libamcl_input_runtime.so")!=0)return AMCL_CONTROL_REJECTED;
++#ifndef CMCL_CONTROL_DELIVERY_HOST_TESTING
++    if(!leaf||strcmp(leaf,"libcmcl_input_runtime.so")!=0)return CMCL_CONTROL_REJECTED;
 +#else
 +    (void)leaf;
 +#endif
 +    base=(uintptr_t)info.dli_fbase;process=(uint32_t)getpid();
 +#endif
-+    if(!amclControlAddressInOwner(address,base))return AMCL_CONTROL_REJECTED;
-+    typedef const AmclControlDeliveryPortV1* (*Getter)(void);
-+    const AmclControlDeliveryPortV1* port=((Getter)address)();
++    if(!cmclControlAddressInOwner(address,base))return CMCL_CONTROL_REJECTED;
++    typedef const CmclControlDeliveryPortV1* (*Getter)(void);
++    const CmclControlDeliveryPortV1* port=((Getter)address)();
 +    // getter已严格归属真正owner的代码段；它返回的只读表还需版本/完整字段及逐函数资格核对。
-+    if(!port||port->magic!=AMCL_CONTROL_MAGIC||port->version!=1||port->size!=sizeof(*port)||port->pid!=process||!port->ownerHost)return AMCL_CONTROL_REJECTED;
-+#define AMCL_CONTROL_CHECK_FUNCTION(name) if(!amclControlAddressInOwner((uintptr_t)port->name,base))return AMCL_CONTROL_REJECTED
-+    AMCL_CONTROL_CHECK_FUNCTION(verifyOwner);AMCL_CONTROL_CHECK_FUNCTION(open);AMCL_CONTROL_CHECK_FUNCTION(close);
-+    AMCL_CONTROL_CHECK_FUNCTION(bindTarget);AMCL_CONTROL_CHECK_FUNCTION(apply);AMCL_CONTROL_CHECK_FUNCTION(retire);AMCL_CONTROL_CHECK_FUNCTION(retireKind);
-+    AMCL_CONTROL_CHECK_FUNCTION(nextRetired);AMCL_CONTROL_CHECK_FUNCTION(claim);AMCL_CONTROL_CHECK_FUNCTION(validate);AMCL_CONTROL_CHECK_FUNCTION(complete);
-+    AMCL_CONTROL_CHECK_FUNCTION(query);AMCL_CONTROL_CHECK_FUNCTION(queryDelivered);AMCL_CONTROL_CHECK_FUNCTION(observePoll);AMCL_CONTROL_CHECK_FUNCTION(observePollView);AMCL_CONTROL_CHECK_FUNCTION(snapshot);AMCL_CONTROL_CHECK_FUNCTION(abandon);
-+#undef AMCL_CONTROL_CHECK_FUNCTION
++    if(!port||port->magic!=CMCL_CONTROL_MAGIC||port->version!=1||port->size!=sizeof(*port)||port->pid!=process||!port->ownerHost)return CMCL_CONTROL_REJECTED;
++#define CMCL_CONTROL_CHECK_FUNCTION(name) if(!cmclControlAddressInOwner((uintptr_t)port->name,base))return CMCL_CONTROL_REJECTED
++    CMCL_CONTROL_CHECK_FUNCTION(verifyOwner);CMCL_CONTROL_CHECK_FUNCTION(open);CMCL_CONTROL_CHECK_FUNCTION(close);
++    CMCL_CONTROL_CHECK_FUNCTION(bindTarget);CMCL_CONTROL_CHECK_FUNCTION(apply);CMCL_CONTROL_CHECK_FUNCTION(retire);CMCL_CONTROL_CHECK_FUNCTION(retireKind);
++    CMCL_CONTROL_CHECK_FUNCTION(nextRetired);CMCL_CONTROL_CHECK_FUNCTION(claim);CMCL_CONTROL_CHECK_FUNCTION(validate);CMCL_CONTROL_CHECK_FUNCTION(complete);
++    CMCL_CONTROL_CHECK_FUNCTION(query);CMCL_CONTROL_CHECK_FUNCTION(queryDelivered);CMCL_CONTROL_CHECK_FUNCTION(observePoll);CMCL_CONTROL_CHECK_FUNCTION(observePollView);CMCL_CONTROL_CHECK_FUNCTION(snapshot);CMCL_CONTROL_CHECK_FUNCTION(abandon);
++#undef CMCL_CONTROL_CHECK_FUNCTION
 +    const int32_t ownership=port->verifyOwner(port->ownerHost);if(ownership<0)return ownership;
-+    *out=port;return AMCL_CONTROL_ACCEPTED_NO_EDGE;
++    *out=port;return CMCL_CONTROL_ACCEPTED_NO_EDGE;
 +}
 +#endif
 diff --git a/src/events/SDL_inputdelivery_c.h b/src/events/SDL_inputdelivery_c.h
@@ -2582,38 +2582,38 @@ new file mode 100644
 --- /dev/null
 +++ b/src/events/SDL_inputdelivery_c.h
 @@ -0,0 +1,34 @@
-+/* AMCL控制交付的SDK内部回执：不管理owner，仅在原缓存写点与真实Push结果记录事实。
++/* CMCL控制交付的SDK内部回执：不管理owner，仅在原缓存写点与真实Push结果记录事实。
 + * 原SDL调用传NULL，保持公共ABI/政策；受控调用冻结target并在可能重入之后核原ticket。 */
 +#ifndef SDL_inputdelivery_c_h_
 +#define SDL_inputdelivery_c_h_
 +#if defined(__GNUC__)
-+#define SDL_AMCL_INPUT_HIDDEN __attribute__((visibility("hidden")))
++#define SDL_CMCL_INPUT_HIDDEN __attribute__((visibility("hidden")))
 +#else
-+#define SDL_AMCL_INPUT_HIDDEN
++#define SDL_CMCL_INPUT_HIDDEN
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +/* 真实状态getter观测入口，仅计ABI读事实，不声明最终游戏处理。 */
-+extern SDL_AMCL_INPUT_HIDDEN void SDL_AMCL_ObserveKeyboardPoll(const bool *states, int count);
-+extern SDL_AMCL_INPUT_HIDDEN void SDL_AMCL_ObserveMousePoll(SDL_MouseButtonFlags state);
++extern SDL_CMCL_INPUT_HIDDEN void SDL_CMCL_ObserveKeyboardPoll(const bool *states, int count);
++extern SDL_CMCL_INPUT_HIDDEN void SDL_CMCL_ObserveMousePoll(SDL_MouseButtonFlags state);
 +#endif
 +#endif
-+typedef struct SDL_AMCL_InputReceipt {
++typedef struct SDL_CMCL_InputReceipt {
 +    void *context;
 +    bool (*current)(void *context);
 +    void (*cacheApplied)(void *context);
 +    SDL_WindowID target;
 +    /* 原目标已退休且无法再发事件时，仅在共享端口认可的old UP上清实际ABI缓存。 */
 +    bool cacheOnly, cached, posted;
-+} SDL_AMCL_InputReceipt;
-+static bool SDL_AMCL_InputCurrent(SDL_AMCL_InputReceipt *receipt) {
++} SDL_CMCL_InputReceipt;
++static bool SDL_CMCL_InputCurrent(SDL_CMCL_InputReceipt *receipt) {
 +    return !receipt || (receipt->target && receipt->current && receipt->cacheApplied && receipt->current(receipt->context));
 +}
-+static void SDL_AMCL_InputCacheApplied(SDL_AMCL_InputReceipt *receipt) {
++static void SDL_CMCL_InputCacheApplied(SDL_CMCL_InputReceipt *receipt) {
 +    if (receipt) { receipt->cached = true; receipt->cacheApplied(receipt->context); }
 +}
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +/* 真实状态getter观测入口，仅计ABI读事实，不声明最终游戏处理。 */
-+extern SDL_AMCL_INPUT_HIDDEN void SDL_AMCL_ObserveKeyboardPoll(const bool *states, int count);
-+extern SDL_AMCL_INPUT_HIDDEN void SDL_AMCL_ObserveMousePoll(SDL_MouseButtonFlags state);
++extern SDL_CMCL_INPUT_HIDDEN void SDL_CMCL_ObserveKeyboardPoll(const bool *states, int count);
++extern SDL_CMCL_INPUT_HIDDEN void SDL_CMCL_ObserveMousePoll(SDL_MouseButtonFlags state);
 +#endif
 +#endif
 diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
@@ -2802,9 +2802,9 @@ diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
  
 -static bool SDL_SendKeyboardKeyInternal(Uint64 timestamp, Uint32 flags, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down)
 -{
-+static bool SDL_SendKeyboardKeyInternal(Uint64 timestamp, Uint32 flags, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down, SDL_AMCL_InputReceipt *receipt)
++static bool SDL_SendKeyboardKeyInternal(Uint64 timestamp, Uint32 flags, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down, SDL_CMCL_InputReceipt *receipt)
 +{
-+    if (!SDL_AMCL_InputCurrent(receipt)) return false;
++    if (!SDL_CMCL_InputCurrent(receipt)) return false;
      SDL_Keyboard *keyboard = &SDL_keyboard;
      bool posted = false;
      SDL_Keycode keycode = SDLK_UNKNOWN;
@@ -2843,7 +2843,7 @@ diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
  
          // Update internal keyboard state
          keyboard->keystate[scancode] = down;
-+        SDL_AMCL_InputCacheApplied(receipt);
++        SDL_CMCL_InputCacheApplied(receipt);
  
          keycode = SDL_GetKeyFromScancode(scancode, keyboard->modstate, true);
  
@@ -2915,7 +2915,7 @@ diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
      }
  
 +    /* 只在原ticket/target仍合法时进入不可撤回的SDK队列交接。 */
-+    if (!SDL_AMCL_InputCurrent(receipt)) return false;
++    if (!SDL_CMCL_InputCurrent(receipt)) return false;
      // Post the event, if desired
 -    if (SDL_EventEnabled(type)) {
 +    if ((!receipt || !receipt->cacheOnly) && SDL_EventEnabled(type)) {
@@ -2932,7 +2932,7 @@ diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
 +        event.key.windowID = receipt ? receipt->target : (keyboard->focus ? keyboard->focus->id : 0);
          event.key.which = keyboardID;
 -        posted = SDL_PushEvent(&event);
-+        if (!SDL_AMCL_InputCurrent(receipt)) return false;
++        if (!SDL_CMCL_InputCurrent(receipt)) return false;
 +        posted = SDL_PushEventWithReceipt(&event, receipt);
 +        if (receipt) receipt->posted = posted;
      }
@@ -2997,7 +2997,7 @@ diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
 +}
 +
 +/* 宿主受控键盘交接；cached与posted分别属于ABI缓存/事件队列，不代表游戏已处理。 */
-+bool SDL_SendKeyboardKeyWithReceipt(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down, SDL_AMCL_InputReceipt *receipt)
++bool SDL_SendKeyboardKeyWithReceipt(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down, SDL_CMCL_InputReceipt *receipt)
 +{
 +    return SDL_SendKeyboardKeyInternal(timestamp, KEYBOARD_HARDWARE, keyboardID, rawcode, scancode, down, receipt);
  }
@@ -3219,7 +3219,7 @@ diff --git a/src/events/SDL_keyboard.c b/src/events/SDL_keyboard.c
          *numkeys = SDL_SCANCODE_COUNT;
      }
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
-+    SDL_AMCL_ObserveKeyboardPoll(keyboard->keystate, SDL_SCANCODE_COUNT);
++    SDL_CMCL_ObserveKeyboardPoll(keyboard->keystate, SDL_SCANCODE_COUNT);
 +#endif
      return keyboard->keystate;
  }
@@ -3310,7 +3310,7 @@ diff --git a/src/events/SDL_keyboard_c.h b/src/events/SDL_keyboard_c.h
  
  // Send a keyboard key event
 +#include "SDL_inputdelivery_c.h"
-+extern SDL_AMCL_INPUT_HIDDEN bool SDL_SendKeyboardKeyWithReceipt(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down, SDL_AMCL_InputReceipt *receipt);
++extern SDL_CMCL_INPUT_HIDDEN bool SDL_SendKeyboardKeyWithReceipt(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down, SDL_CMCL_InputReceipt *receipt);
  extern bool SDL_SendKeyboardKey(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down);
  extern bool SDL_SendKeyboardKeyIgnoreModifiers(Uint64 timestamp, SDL_KeyboardID keyboardID, int rawcode, SDL_Scancode scancode, bool down);
  extern bool SDL_SendKeyboardKeyAutoRelease(Uint64 timestamp, SDL_Scancode scancode);
@@ -3527,9 +3527,9 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
  
 -static void SDL_PrivateSendMouseButton(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, int clicks)
 -{
-+static void SDL_PrivateSendMouseButton(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, int clicks, SDL_AMCL_InputReceipt *receipt)
++static void SDL_PrivateSendMouseButton(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, int clicks, SDL_CMCL_InputReceipt *receipt)
 +{
-+    if (!SDL_AMCL_InputCurrent(receipt)) return;
++    if (!SDL_CMCL_InputCurrent(receipt)) return;
      SDL_Mouse *mouse = SDL_GetMouse();
      const SDL_WindowID window_id = window ? window->id : 0;
      SDL_EventType type;
@@ -3567,7 +3567,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
          }
      }
  
-+    if (!SDL_AMCL_InputCurrent(receipt)) return;
++    if (!SDL_CMCL_InputCurrent(receipt)) return;
      // Figure out which event to perform
      if (down) {
          type = SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -3585,7 +3585,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
  
 +    /* 前面的Touch/Focus通知可重入删源或换窗，不能继续解引用旧source；
 +     * GetMouseInputSource允许回退/新建，重核时只寻找原ID的现存源。 */
-+    if (!SDL_AMCL_InputCurrent(receipt)) return;
++    if (!SDL_CMCL_InputCurrent(receipt)) return;
 +    if (receipt) {
 +        mouse = SDL_GetMouse();
 +        source = NULL;
@@ -3600,7 +3600,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
          return;
      }
      source->buttonstate = buttonstate;
-+    SDL_AMCL_InputCacheApplied(receipt);
++    SDL_CMCL_InputCacheApplied(receipt);
  
      if (clicks < 0) {
          SDL_MouseClickState *clickstate = GetMouseClickState(source, button);
@@ -3626,7 +3626,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
          }
      }
  
-+    if (!SDL_AMCL_InputCurrent(receipt)) return;
++    if (!SDL_CMCL_InputCurrent(receipt)) return;
      // Post the event, if desired
 -    if (SDL_EventEnabled(type)) {
 +    if ((!receipt || !receipt->cacheOnly) && SDL_EventEnabled(type)) {
@@ -3651,14 +3651,14 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
 -        SDL_PushEvent(&event);
 -    }
 -
-+        if (!SDL_AMCL_InputCurrent(receipt)) return;
++        if (!SDL_CMCL_InputCurrent(receipt)) return;
 +        const bool posted = SDL_PushEventWithReceipt(&event, receipt);
 +        if (receipt) receipt->posted = posted;
 +    }
 +
 +    if (receipt && receipt->cacheOnly) return;
 +    /* Push的同步watcher可能结束原绑定；此后不能用旧window重开焦点或capture。 */
-+    if (!SDL_AMCL_InputCurrent(receipt)) return;
++    if (!SDL_CMCL_InputCurrent(receipt)) return;
      // We do this after dispatching event so button releases can lose focus
      if (window_id && !down) {
          /* SDL_PushEvent invokes watchers synchronously.  Re-fetch by ID before
@@ -3691,7 +3691,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
 +}
 +
 +/* void公共入口不变；本内部入口返回原SDL缓存/Push事实，不把调用成功当事件入队。 */
-+void SDL_SendMouseButtonWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, SDL_AMCL_InputReceipt *receipt)
++void SDL_SendMouseButtonWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, SDL_CMCL_InputReceipt *receipt)
 +{
 +    SDL_PrivateSendMouseButton(timestamp, window, mouseID, button, down, -1, receipt);
  }
@@ -3875,7 +3875,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
 -    return SDL_GetMouseButtonState(mouse, SDL_GLOBAL_MOUSE_ID, true);
 +    const SDL_MouseButtonFlags state = SDL_GetMouseButtonState(mouse, SDL_GLOBAL_MOUSE_ID, true);
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
-+    SDL_AMCL_ObserveMousePoll(state);
++    SDL_CMCL_ObserveMousePoll(state);
 +#endif
 +    return state;
  }
@@ -4243,7 +4243,7 @@ diff --git a/src/events/SDL_mouse_c.h b/src/events/SDL_mouse_c.h
  
  // Send a mouse button event
 +#include "SDL_inputdelivery_c.h"
-+extern SDL_AMCL_INPUT_HIDDEN void SDL_SendMouseButtonWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, SDL_AMCL_InputReceipt *receipt);
++extern SDL_CMCL_INPUT_HIDDEN void SDL_SendMouseButtonWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, SDL_CMCL_InputReceipt *receipt);
  extern void SDL_SendMouseButton(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down);
  
  // Send a mouse button event with a click count
@@ -4336,7 +4336,7 @@ diff --git a/src/events/SDL_events.c b/src/events/SDL_events.c
  #ifdef SDL_PLATFORM_OPENHARMONY
      /* Wait/Poll 会在 pump 返回后直接读队列；须在这里独立拒绝，避免错误线程
       * 仍取出缓存事件或进入无限等待。仅校验不记录首次泵，由实际 pump 入口记录。 */
-     if (!SDL_AMCL_ValidateEventThread(false)) {
+     if (!SDL_CMCL_ValidateEventThread(false)) {
          return false;
      }
  #endif
@@ -4459,9 +4459,9 @@ diff --git a/src/events/SDL_events.c b/src/events/SDL_events.c
  
 -bool SDL_PushEvent(SDL_Event *event)
 -{
-+static bool SDL_PushEventInternal(SDL_Event *event, SDL_AMCL_InputReceipt *receipt)
++static bool SDL_PushEventInternal(SDL_Event *event, SDL_CMCL_InputReceipt *receipt)
 +{
-+    if (!SDL_AMCL_InputCurrent(receipt)) return false;
++    if (!SDL_CMCL_InputCurrent(receipt)) return false;
      if (!event->common.timestamp) {
          event->common.timestamp = SDL_GetTicksNS();
      }
@@ -4472,7 +4472,7 @@ diff --git a/src/events/SDL_events.c b/src/events/SDL_events.c
      }
  
 +    /* filter/watchers在队列ADD之前同步执行，旧ticket/target可在此边缘失效。 */
-+    if (!SDL_AMCL_InputCurrent(receipt)) return false;
++    if (!SDL_CMCL_InputCurrent(receipt)) return false;
      if (SDL_PeepEvents(event, 1, SDL_ADDEVENT, 0, 0) <= 0) {
          return false;
      }
@@ -4480,14 +4480,14 @@ diff --git a/src/events/SDL_events.c b/src/events/SDL_events.c
      return true;
 +}
 +
-+/* 原公开Push合同不带AMCL身份，继续执行同一队列正文。 */
++/* 原公开Push合同不带CMCL身份，继续执行同一队列正文。 */
 +bool SDL_PushEvent(SDL_Event *event)
 +{
 +    return SDL_PushEventInternal(event, NULL);
 +}
 +
 +/* 隐藏内部回执入口；true仍只证明真实SDK ADD，游戏Poll是另一个可独立观测的阶段。 */
-+bool SDL_PushEventWithReceipt(SDL_Event *event, SDL_AMCL_InputReceipt *receipt)
++bool SDL_PushEventWithReceipt(SDL_Event *event, SDL_CMCL_InputReceipt *receipt)
 +{
 +    return SDL_PushEventInternal(event, receipt);
  }
@@ -4712,7 +4712,7 @@ diff --git a/src/events/SDL_events_c.h b/src/events/SDL_events_c.h
  #include "SDL_pen_c.h"
  #include "SDL_windowevents_c.h"
 +/* 只供受控key/button原正文使用，公共Push ABI及普通SDL调用保持。 */
-+extern SDL_AMCL_INPUT_HIDDEN bool SDL_PushEventWithReceipt(SDL_Event *event, SDL_AMCL_InputReceipt *receipt);
++extern SDL_CMCL_INPUT_HIDDEN bool SDL_PushEventWithReceipt(SDL_Event *event, SDL_CMCL_InputReceipt *receipt);
  
  // The event mutex
  //
@@ -4778,8 +4778,8 @@ diff --git a/src/SDL.c b/src/SDL.c
  #include "SDL_internal.h"
  #include "SDL3/SDL_revision.h"
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
-+#include "SDL_amclinputcontrol_c.h"
-+#include "core/openharmony/SDL_amclinputhostpolicy.h"
++#include "SDL_cmclinputcontrol_c.h"
++#include "core/openharmony/SDL_cmclinputhostpolicy.h"
 +#include "video/openharmony/control_delivery_client.h"
 +#endif
  
@@ -4825,7 +4825,7 @@ diff --git a/src/SDL.c b/src/SDL.c
  #ifdef SDL_PLATFORM_OPENHARMONY
  #include "core/openharmony/SDL_openharmony.h"
  #include <sys/syscall.h>
- #include "core/openharmony/SDL_amclhostruntime.h"
+ #include "core/openharmony/SDL_cmclhostruntime.h"
  #endif
  
  #define SDL_ALL_SUBSYSTEM_FLAGS ~0U
@@ -4963,44 +4963,44 @@ diff --git a/src/SDL.c b/src/SDL.c
  #ifdef SDL_PLATFORM_OPENHARMONY
  /*
 @@ -250,360 +255,367 @@
-             "[AMCL-SDL-HOST] phase=main-ready instance=%p pid=%llu tid=%llu session=%llu main=%llu",
-             (void *)&SDL_amclHostRuntime, (unsigned long long)pid, (unsigned long long)tid,
+             "[CMCL-SDL-HOST] phase=main-ready instance=%p pid=%llu tid=%llu session=%llu main=%llu",
+             (void *)&SDL_cmclHostRuntime, (unsigned long long)pid, (unsigned long long)tid,
              (unsigned long long)session, (unsigned long long)SDL_MainThreadID);
      }
      return true;
  }
  
  /* SDL_Quit 是整局终点；不能靠保留的 SDL_MainIsReady 复活已退休游戏会话。 */
- static bool SDL_AMCL_RetireHostRuntime(void)
+ static bool SDL_CMCL_RetireHostRuntime(void)
  {
      int result;
-     SDL_LockSpinlock(&SDL_amclHostLock);
-     result = AMCL_SdlHostRetire(&SDL_amclHostRuntime,
-         SDL_getenv_unsafe("AMCL_SDL_HOST_RUNTIME"), (uint64_t)getpid(), (uint64_t)syscall(SYS_gettid));
+     SDL_LockSpinlock(&SDL_cmclHostLock);
+     result = CMCL_SdlHostRetire(&SDL_cmclHostRuntime,
+         SDL_getenv_unsafe("CMCL_SDL_HOST_RUNTIME"), (uint64_t)getpid(), (uint64_t)syscall(SYS_gettid));
      if (result > 0) {
-         SDL_SetAtomicInt(&SDL_amclHostMode, -1);
+         SDL_SetAtomicInt(&SDL_cmclHostMode, -1);
      }
-     SDL_UnlockSpinlock(&SDL_amclHostLock);
-     return result < 0 ? SDL_AMCL_HostError("quit", result) : true;
+     SDL_UnlockSpinlock(&SDL_cmclHostLock);
+     return result < 0 ? SDL_CMCL_HostError("quit", result) : true;
  }
  
  /*
   * 主线程约束也作用于 release 事件泵，不依赖可能被编译移除的 SDL_assert。
   * 模式通过原子发布，main 身份在整局内不变；首次合法泵记录三类线程供设备对账。
   */
- bool SDL_AMCL_ValidateEventThread(bool observe_pump)
+ bool SDL_CMCL_ValidateEventThread(bool observe_pump)
  {
-     const int mode = SDL_GetAtomicInt(&SDL_amclHostMode);
+     const int mode = SDL_GetAtomicInt(&SDL_cmclHostMode);
      if (!mode) {
          return true;
      }
      if (mode < 0 || SDL_GetCurrentThreadID() != SDL_MainThreadID) {
-         return SDL_AMCL_HostError("event-pump", mode < 0 ? AMCL_SDL_HOST_RETIRED : AMCL_SDL_HOST_WRONG_THREAD);
+         return SDL_CMCL_HostError("event-pump", mode < 0 ? CMCL_SDL_HOST_RETIRED : CMCL_SDL_HOST_WRONG_THREAD);
      }
-     if (observe_pump && SDL_CompareAndSwapAtomicInt(&SDL_amclHostPumpObserved, 0, 1)) {
+     if (observe_pump && SDL_CompareAndSwapAtomicInt(&SDL_cmclHostPumpObserved, 0, 1)) {
          SDL_LogInfo(SDL_LOG_CATEGORY_SYSTEM,
-             "[AMCL-SDL-HOST] phase=event-pump instance=%p tid=%llu main=%llu events=%llu video=%llu",
-             (void *)&SDL_amclHostRuntime, (unsigned long long)syscall(SYS_gettid),
+             "[CMCL-SDL-HOST] phase=event-pump instance=%p tid=%llu main=%llu events=%llu video=%llu",
+             (void *)&SDL_cmclHostRuntime, (unsigned long long)syscall(SYS_gettid),
              (unsigned long long)SDL_MainThreadID, (unsigned long long)SDL_EventsThreadID,
              (unsigned long long)SDL_VideoThreadID);
      }
@@ -5145,14 +5145,14 @@ diff --git a/src/SDL.c b/src/SDL.c
  
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +    /* 本namespace实际初始化必须再次校验本SDK与唯一Core，不能借cold bootstrap的copy。
-+     * 无AMCL host-runtime描述符的独立SDL应用仍按原子系统初始化合同运行。 */
-+    const int input_host=AMCL_SdlInputHostIdentityV1();
++     * 无CMCL host-runtime描述符的独立SDL应用仍按原子系统初始化合同运行。 */
++    const int input_host=CMCL_SdlInputHostIdentityV1();
 +    if (input_host<0) return SDL_SetError("InputContractMismatch:sdl_host_identity");
-+    if (input_host>0 && !SDL_AMCL_ValidateInputRuntimeV1(true)) return false;
++    if (input_host>0 && !SDL_CMCL_ValidateInputRuntimeV1(true)) return false;
 +#endif
  #ifdef SDL_PLATFORM_OPENHARMONY
      /* 共用入口覆盖 SDL_Init 和递归 InitSubSystem；必须早于上游 main-ready 拒绝点。 */
-     if (!SDL_AMCL_PrepareHostRuntime()) {
+     if (!SDL_CMCL_PrepareHostRuntime()) {
          return false;
      }
  #endif
@@ -5210,8 +5210,8 @@ diff --git a/src/SDL.c b/src/SDL.c
              }
  #ifdef SDL_PLATFORM_OPENHARMONY
              /* 只在真实 events 初始化成功后报告，不用 main-ready 冒充子系统可用。 */
-             if (SDL_GetAtomicInt(&SDL_amclHostMode) == 1) {
-                 SDL_LogInfo(SDL_LOG_CATEGORY_SYSTEM, "[AMCL-SDL-HOST] phase=events-ready thread=%llu",
+             if (SDL_GetAtomicInt(&SDL_cmclHostMode) == 1) {
+                 SDL_LogInfo(SDL_LOG_CATEGORY_SYSTEM, "[CMCL-SDL-HOST] phase=events-ready thread=%llu",
                      (unsigned long long)SDL_EventsThreadID);
              }
  #endif
@@ -5249,8 +5249,8 @@ diff --git a/src/SDL.c b/src/SDL.c
              }
  #ifdef SDL_PLATFORM_OPENHARMONY
              /* video 的成功独立于 main/events；保留上游失败时的 refcount 回滚路径。 */
-             if (SDL_GetAtomicInt(&SDL_amclHostMode) == 1) {
-                 SDL_LogInfo(SDL_LOG_CATEGORY_SYSTEM, "[AMCL-SDL-HOST] phase=video-ready thread=%llu",
+             if (SDL_GetAtomicInt(&SDL_cmclHostMode) == 1) {
+                 SDL_LogInfo(SDL_LOG_CATEGORY_SYSTEM, "[CMCL-SDL-HOST] phase=video-ready thread=%llu",
                      (unsigned long long)SDL_VideoThreadID);
              }
  #endif
@@ -5464,7 +5464,7 @@ diff --git a/src/SDL.c b/src/SDL.c
  {
  #ifdef SDL_PLATFORM_OPENHARMONY
      /* 错误线程无权清理宿主会话；合法 Quit 先退休，阻止关闭回调重新 Init。 */
-     if (!SDL_AMCL_RetireHostRuntime()) {
+     if (!SDL_CMCL_RetireHostRuntime()) {
          return;
      }
  #endif
@@ -5514,26 +5514,26 @@ diff --git a/src/SDL.c b/src/SDL.c
 +
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +/* 有意保持无副作用：cold检查不能创建consumer、读取环境或把协议存在变成游戏Ready。 */
-+SDL_AMCL_INPUT_PUBLIC Uint32 SDLCALL SDL_AMCL_InputControlProtocolV1(void)
++SDL_CMCL_INPUT_PUBLIC Uint32 SDLCALL SDL_CMCL_InputControlProtocolV1(void)
 +{
-+    return SDL_AMCL_INPUT_CONTROL_PROTOCOL_V1;
++    return SDL_CMCL_INPUT_CONTROL_PROTOCOL_V1;
 +}
 +
 +/* 仅runtime准备/首个实际pump借port前调用。SDL_internal将版本锚绑定本SDK的
 + * SDL_GetVersion_REAL；marker、锚与此隐藏函数须同映像，其他全局可见copy不能替代它。
 + * requireOwner校验既有唯一Core端口，没有open/claim/Activate，失败保持未准备状态。 */
-+bool SDL_AMCL_ValidateInputRuntimeV1(bool requireOwner)
++bool SDL_CMCL_ValidateInputRuntimeV1(bool requireOwner)
 +{
 +#ifdef _WIN32
 +    HMODULE marker=NULL, anchor=NULL, self=NULL;
 +    MEMORY_BASIC_INFORMATION memory;
 +    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-+            (LPCSTR)(uintptr_t)SDL_AMCL_InputControlProtocolV1,&marker) ||
++            (LPCSTR)(uintptr_t)SDL_CMCL_InputControlProtocolV1,&marker) ||
 +        !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 +            (LPCSTR)(uintptr_t)SDL_GetVersion,&anchor) ||
 +        !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-+            (LPCSTR)(uintptr_t)SDL_AMCL_ValidateInputRuntimeV1,&self) || marker!=anchor || marker!=self ||
-+        !VirtualQuery((LPCVOID)(uintptr_t)SDL_AMCL_InputControlProtocolV1,&memory,sizeof(memory)))
++            (LPCSTR)(uintptr_t)SDL_CMCL_ValidateInputRuntimeV1,&self) || marker!=anchor || marker!=self ||
++        !VirtualQuery((LPCVOID)(uintptr_t)SDL_CMCL_InputControlProtocolV1,&memory,sizeof(memory)))
 +        return SDL_SetError("InputContractMismatch:sdl_runtime_image");
 +    const DWORD access=memory.Protect&0xff;
 +    if (memory.State!=MEM_COMMIT || (memory.Protect&PAGE_GUARD) ||
@@ -5541,19 +5541,19 @@ diff --git a/src/SDL.c b/src/SDL.c
 +        return SDL_SetError("InputContractMismatch:sdl_runtime_marker_executable");
 +#else
 +    Dl_info marker,anchor,self;
-+    if (!dladdr((const void*)(uintptr_t)SDL_AMCL_InputControlProtocolV1,&marker) ||
++    if (!dladdr((const void*)(uintptr_t)SDL_CMCL_InputControlProtocolV1,&marker) ||
 +        !dladdr((const void*)(uintptr_t)SDL_GetVersion,&anchor) ||
-+        !dladdr((const void*)(uintptr_t)SDL_AMCL_ValidateInputRuntimeV1,&self) || !self.dli_fbase ||
++        !dladdr((const void*)(uintptr_t)SDL_CMCL_ValidateInputRuntimeV1,&self) || !self.dli_fbase ||
 +        marker.dli_fbase!=self.dli_fbase || anchor.dli_fbase!=self.dli_fbase ||
-+        !amclControlAddressInOwner((uintptr_t)SDL_AMCL_InputControlProtocolV1,(uintptr_t)self.dli_fbase))
++        !cmclControlAddressInOwner((uintptr_t)SDL_CMCL_InputControlProtocolV1,(uintptr_t)self.dli_fbase))
 +        return SDL_SetError("InputContractMismatch:sdl_runtime_image");
 +#endif
-+    if (SDL_AMCL_InputControlProtocolV1()!=SDL_AMCL_INPUT_CONTROL_PROTOCOL_V1)
++    if (SDL_CMCL_InputControlProtocolV1()!=SDL_CMCL_INPUT_CONTROL_PROTOCOL_V1)
 +        return SDL_SetError("InputContractMismatch:sdl_runtime_protocol");
 +    if (requireOwner) {
-+        if (!SDL_AMCL_HasInternalDynapiV1()) return SDL_SetError("InputContractMismatch:sdl_external_dynapi");
-+        const AmclControlDeliveryPortV1* port=NULL;
-+        if (amclControlDeliveryResolveV1(&port)<0)
++        if (!SDL_CMCL_HasInternalDynapiV1()) return SDL_SetError("InputContractMismatch:sdl_external_dynapi");
++        const CmclControlDeliveryPortV1* port=NULL;
++        if (cmclControlDeliveryResolveV1(&port)<0)
 +            return SDL_SetError("InputContractMismatch:sdl_runtime_core_owner");
 +    }
 +    return true;
@@ -5740,44 +5740,44 @@ diff --git a/src/SDL.c b/src/SDL.c
          break;
      }
      return TRUE;
-diff --git a/src/SDL_amclinputcontrol_c.h b/src/SDL_amclinputcontrol_c.h
+diff --git a/src/SDL_cmclinputcontrol_c.h b/src/SDL_cmclinputcontrol_c.h
 new file mode 100644
 --- /dev/null
-+++ b/src/SDL_amclinputcontrol_c.h
++++ b/src/SDL_cmclinputcontrol_c.h
 @@ -0,0 +1,23 @@
-+/* AMCL专用冷输入协议：getter只声明本制品common-control版本，不触发SDL/owner准备。
++/* CMCL专用冷输入协议：getter只声明本制品common-control版本，不触发SDL/owner准备。
 + * 标准SDL ABI保持；runtime验证用本SDK映像的私有锚，不能借bootstrap另一namespace的copy。 */
-+#ifndef SDL_amclinputcontrol_c_h_
-+#define SDL_amclinputcontrol_c_h_
++#ifndef SDL_cmclinputcontrol_c_h_
++#define SDL_cmclinputcontrol_c_h_
 +#include "SDL_internal.h"
-+#define SDL_AMCL_INPUT_CONTROL_PROTOCOL_V1 1u
++#define SDL_CMCL_INPUT_CONTROL_PROTOCOL_V1 1u
 +/* SDL_DYNAMIC_API把SDL_DECLSPEC清空以隐藏REAL符号；此私有标识独立导出，不进入dynapi表。 */
 +#if defined(_WIN32) && defined(DLL_EXPORT)
-+#define SDL_AMCL_INPUT_PUBLIC __declspec(dllexport)
++#define SDL_CMCL_INPUT_PUBLIC __declspec(dllexport)
 +#elif defined(__GNUC__)
-+#define SDL_AMCL_INPUT_PUBLIC __attribute__((visibility("default")))
++#define SDL_CMCL_INPUT_PUBLIC __attribute__((visibility("default")))
 +#else
-+#define SDL_AMCL_INPUT_PUBLIC
++#define SDL_CMCL_INPUT_PUBLIC
 +#endif
-+extern SDL_AMCL_INPUT_PUBLIC Uint32 SDLCALL SDL_AMCL_InputControlProtocolV1(void);
++extern SDL_CMCL_INPUT_PUBLIC Uint32 SDLCALL SDL_CMCL_InputControlProtocolV1(void);
 +#if defined(__GNUC__)
-+extern __attribute__((visibility("hidden"))) bool SDL_AMCL_ValidateInputRuntimeV1(bool requireOwner);
-+extern __attribute__((visibility("hidden"))) bool SDL_AMCL_HasInternalDynapiV1(void);
++extern __attribute__((visibility("hidden"))) bool SDL_CMCL_ValidateInputRuntimeV1(bool requireOwner);
++extern __attribute__((visibility("hidden"))) bool SDL_CMCL_HasInternalDynapiV1(void);
 +#else
-+extern bool SDL_AMCL_ValidateInputRuntimeV1(bool requireOwner);
-+extern bool SDL_AMCL_HasInternalDynapiV1(void);
++extern bool SDL_CMCL_ValidateInputRuntimeV1(bool requireOwner);
++extern bool SDL_CMCL_HasInternalDynapiV1(void);
 +#endif
 +#endif
-diff --git a/src/core/openharmony/SDL_amclinputhostpolicy.h b/src/core/openharmony/SDL_amclinputhostpolicy.h
+diff --git a/src/core/openharmony/SDL_cmclinputhostpolicy.h b/src/core/openharmony/SDL_cmclinputhostpolicy.h
 new file mode 100644
 --- /dev/null
-+++ b/src/core/openharmony/SDL_amclinputhostpolicy.h
++++ b/src/core/openharmony/SDL_cmclinputhostpolicy.h
 @@ -0,0 +1,27 @@
 +/* 只用既有严格十进制host协议核调用者身份，供实际SDK/尚无jump-table的dynapi使用。
 + * probe是栈对象，不设置SDK main-ready/初始化状态，不借owner，不把裸环境存在当host。 */
-+#ifndef SDL_amclinputhostpolicy_h_
-+#define SDL_amclinputhostpolicy_h_
-+#include "SDL_amclhostruntime.h"
++#ifndef SDL_cmclinputhostpolicy_h_
++#define SDL_cmclinputhostpolicy_h_
++#include "SDL_cmclhostruntime.h"
 +#ifdef _WIN32
 +#include <windows.h>
 +#include <process.h>
@@ -5786,17 +5786,17 @@ new file mode 100644
 +#include <sys/syscall.h>
 +#include <stdlib.h>
 +#endif
-+static inline int AMCL_SdlInputHostIdentityV1(void)
++static inline int CMCL_SdlInputHostIdentityV1(void)
 +{
-+    AMCL_SdlHostRuntime probe = { 0 };
++    CMCL_SdlHostRuntime probe = { 0 };
 +#ifdef _WIN32
 +    char descriptor[128];
-+    const DWORD length=GetEnvironmentVariableA("AMCL_SDL_HOST_RUNTIME",descriptor,sizeof(descriptor));
-+    if (!length) return AMCL_SDL_HOST_STANDALONE;
-+    if (length>=sizeof(descriptor)) return AMCL_SDL_HOST_MALFORMED;
-+    return AMCL_SdlHostPrepare(&probe,descriptor,(uint64_t)_getpid(),(uint64_t)GetCurrentThreadId());
++    const DWORD length=GetEnvironmentVariableA("CMCL_SDL_HOST_RUNTIME",descriptor,sizeof(descriptor));
++    if (!length) return CMCL_SDL_HOST_STANDALONE;
++    if (length>=sizeof(descriptor)) return CMCL_SDL_HOST_MALFORMED;
++    return CMCL_SdlHostPrepare(&probe,descriptor,(uint64_t)_getpid(),(uint64_t)GetCurrentThreadId());
 +#else
-+    return AMCL_SdlHostPrepare(&probe,getenv("AMCL_SDL_HOST_RUNTIME"),(uint64_t)getpid(),(uint64_t)syscall(SYS_gettid));
++    return CMCL_SdlHostPrepare(&probe,getenv("CMCL_SDL_HOST_RUNTIME"),(uint64_t)getpid(),(uint64_t)syscall(SYS_gettid));
 +#endif
 +}
 +#endif
@@ -5808,7 +5808,7 @@ diff --git a/src/dynapi/SDL_dynapi.sym b/src/dynapi/SDL_dynapi.sym
    global:
      JNI_OnLoad;
      SDL_DYNAPI_entry;
-+    SDL_AMCL_InputControlProtocolV1;
++    SDL_CMCL_InputControlProtocolV1;
      SDL_AcquireCameraFrame;
      SDL_AcquireGPUCommandBuffer;
      SDL_AcquireGPUSwapchainTexture;
@@ -5996,7 +5996,7 @@ diff --git a/src/dynapi/SDL_dynapi.exports b/src/dynapi/SDL_dynapi.exports
  # SDL3.dylib exports
  _JNI_OnLoad
  _SDL_DYNAPI_entry
-+_SDL_AMCL_InputControlProtocolV1
++_SDL_CMCL_InputControlProtocolV1
  _SDL_AcquireCameraFrame
  _SDL_AcquireGPUCommandBuffer
  _SDL_AcquireGPUSwapchainTexture
@@ -6210,7 +6210,7 @@ diff --git a/src/dynapi/SDL_dynapi.c b/src/dynapi/SDL_dynapi.c
  
  #define SDL_DYNAMIC_API_ENVVAR "SDL3_DYNAMIC_API"
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
-+#include "../core/openharmony/SDL_amclinputhostpolicy.h"
++#include "../core/openharmony/SDL_cmclinputhostpolicy.h"
 +#endif
  #define SDL_SLOW_MEMCPY
  #define SDL_SLOW_MEMMOVE
@@ -6436,25 +6436,25 @@ diff --git a/src/dynapi/SDL_dynapi.c b/src/dynapi/SDL_dynapi.c
  
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +/* 未初始化的DEFAULT也属于本SDK。已借外部table不能在late host时伪装为本映像初始化。 */
-+bool SDL_AMCL_HasInternalDynapiV1(void)
++bool SDL_CMCL_HasInternalDynapiV1(void)
 +{
 +    return (jump_table.SDL_Init==SDL_Init_REAL || jump_table.SDL_Init==SDL_Init_DEFAULT) &&
 +        (jump_table.SDL_InitSubSystem==SDL_InitSubSystem_REAL || jump_table.SDL_InitSubSystem==SDL_InitSubSystem_DEFAULT);
 +}
 +/* 两个实际公开Init入口在外部table/late host组合中转给自己的REAL拒绝点。
 + * 其他SDK函数/standalone继续上游表；函数地址比较在生成时仅这两项成立。 */
-+#define SDL_AMCL_INPUT_INIT_DISPATCH(fn,args,ret) \
++#define SDL_CMCL_INPUT_INIT_DISPATCH(fn,args,ret) \
 +    if (((void*)(uintptr_t)fn##_REAL==(void*)(uintptr_t)SDL_Init_REAL || \
 +         (void*)(uintptr_t)fn##_REAL==(void*)(uintptr_t)SDL_InitSubSystem_REAL) && \
-+        AMCL_SdlInputHostIdentityV1()>0 && !SDL_AMCL_HasInternalDynapiV1()) { ret fn##_REAL args; }
++        CMCL_SdlInputHostIdentityV1()>0 && !SDL_CMCL_HasInternalDynapiV1()) { ret fn##_REAL args; }
 +#else
-+#define SDL_AMCL_INPUT_INIT_DISPATCH(fn,args,ret)
++#define SDL_CMCL_INPUT_INIT_DISPATCH(fn,args,ret)
 +#endif
  // Public API functions to jump into the jump table.
  #define SDL_DYNAPI_PROC(rc, fn, params, args, ret) \
      rc SDLCALL fn params                           \
      {                                              \
-+        SDL_AMCL_INPUT_INIT_DISPATCH(fn,args,ret)   \
++        SDL_CMCL_INPUT_INIT_DISPATCH(fn,args,ret)   \
          ret jump_table.fn args;                    \
      }
  #define SDL_DYNAPI_PROC_NO_VARARGS 1
@@ -6746,7 +6746,7 @@ diff --git a/src/dynapi/SDL_dynapi.c b/src/dynapi/SDL_dynapi.c
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +    /* 使用实际pid/tid/session协议确认host；不调用SDK API，避免jump-table初始化递归。
 +     * 严格host只用本映像REAL表，没有加载另一个SDK或改写用户环境。 */
-+    if (AMCL_SdlInputHostIdentityV1()>0) libname=NULL;
++    if (CMCL_SdlInputHostIdentityV1()>0) libname=NULL;
 +#endif
      SDL_DYNAPI_ENTRYFN entry = NULL; // funcs from here by default.
      bool use_internal = true;
@@ -6834,7 +6834,7 @@ diff --git a/src/dynapi/SDL_dynapi.c b/src/dynapi/SDL_dynapi.c
 +/* 该分支尚未包含SDL3/SDL.h；C的bool/true必须由标准类型头直接提供。 */
 +#include <stdbool.h>
 +/* 未启用dynapi的SDK只有自己的真实入口，没有可借出的外部表。 */
-+bool SDL_AMCL_HasInternalDynapiV1(void) { return true; }
++bool SDL_CMCL_HasInternalDynapiV1(void) { return true; }
 +#endif
  #include <SDL3/SDL.h>
  #include <SDL3/SDL_openxr.h>

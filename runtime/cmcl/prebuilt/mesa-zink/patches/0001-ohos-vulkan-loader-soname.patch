@@ -1,4 +1,4 @@
-From: AMCL <LZZLHY>
+From: CMCL <LZZLHY>
 Date: 2026-06-24
 Subject: [PATCH] zink: OHOS 的 Vulkan loader soname 为 libvulkan.so（无 .1 后缀）
 

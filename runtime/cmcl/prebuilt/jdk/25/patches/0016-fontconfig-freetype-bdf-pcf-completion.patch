@@ -6968,9 +6968,9 @@ diff --git a/src/java.desktop/share/native/libfreetype/include/freetype/config/f
  // FT_USE_MODULE( FT_Driver_ClassRec, winfnt_driver_class )
 -// FT_USE_MODULE( FT_Driver_ClassRec, pcf_driver_class )
 -// FT_USE_MODULE( FT_Driver_ClassRec, bdf_driver_class )
-+/* AMCL：恢复真实字体驱动，为 Fontconfig 的 BDF 属性查询提供完整服务。 */
++/* CMCL：恢复真实字体驱动，为 Fontconfig 的 BDF 属性查询提供完整服务。 */
 +FT_USE_MODULE( FT_Driver_ClassRec, pcf_driver_class )
-+/* AMCL：恢复真实字体驱动，为 Fontconfig 的 BDF 属性查询提供完整服务。 */
++/* CMCL：恢复真实字体驱动，为 Fontconfig 的 BDF 属性查询提供完整服务。 */
 +FT_USE_MODULE( FT_Driver_ClassRec, bdf_driver_class )
  FT_USE_MODULE( FT_Module_Class, psaux_module_class )
  FT_USE_MODULE( FT_Module_Class, psnames_module_class )
@@ -6983,7 +6983,7 @@ diff --git a/src/java.desktop/share/native/libfreetype/include/freetype/config/f
     * for more details.
     */
 -/* #define TT_CONFIG_OPTION_BDF */
-+/* AMCL：读取 SFNT 内嵌 BDF 属性，与恢复的 ttbdf.c 服务共同启用。 */
++/* CMCL：读取 SFNT 内嵌 BDF 属性，与恢复的 ttbdf.c 服务共同启用。 */
 +#define TT_CONFIG_OPTION_BDF
  
  

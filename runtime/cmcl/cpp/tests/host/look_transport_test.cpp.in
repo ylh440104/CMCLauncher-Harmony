@@ -6,8 +6,8 @@
 #include "input/delivery/look_transport.h"
 #include "input/delivery/look_execution_client.h"
 #include "input/adapters/glfw_source_plane_aggregate.h"
-#include "input/amcl_input_api.h"
-#include "input/amcl_input_host_descriptor.h"
+#include "input/cmcl_input_api.h"
+#include "input/cmcl_input_host_descriptor.h"
 #include "platform/source_look_producer.h"
 #include "platform/source_look_processor.h"
 #include <cstdio>
@@ -26,11 +26,11 @@
 #include <cstdarg>
 struct GLFWwindow {uint64_t windowId=42;double cursorX=100,cursorY=50;void(*cursorPosCb)(GLFWwindow*,double,double)=nullptr;};
 GLFWwindow* g_currentWindow=nullptr;
-static amcl::input::GlfwSourcePlaneAggregate g_sourcePlaneAggregate;
+static cmcl::input::GlfwSourcePlaneAggregate g_sourcePlaneAggregate;
 // logger是唯一录制边缘：使用真正callback提供的格式/参数，不在测试重写阶段判定。
 // 原owner、transport、窗口cursor和cursorPos callback仍完整执行；OFF构建不应调用此函数。
 std::vector<std::string> lookTraceLines;
-void amclExternalLogWrite(int level,const char* tag,const char* format,...){
+void cmclExternalLogWrite(int level,const char* tag,const char* format,...){
     if(level!=1||std::strcmp(tag,"GLFW_COMPAT")!=0)std::abort();
     std::string normal=format;const std::string qualifier="{public}";
     for(size_t at=normal.find(qualifier);at!=std::string::npos;at=normal.find(qualifier))normal.erase(at,qualifier.size());
@@ -49,7 +49,7 @@ void inputBridge_setKeyCallback(void(*)(void*,int,int,int,int));
 void inputBridge_pushEvent(int,int,int,int,int);
 void inputBridgeStartPumping();void inputBridgePumpEvents(void*);void inputBridgeStopPumping();
 /** 仅平台product/schema admission替身；Core/owner/stream/transport与gyro租约函数均实际生产代码。 */
-namespace amcl::input {bool ProductAcceptsDirectTouchInGame(){return true;}}
+namespace cmcl::input {bool ProductAcceptsDirectTouchInGame(){return true;}}
 std::atomic<bool> s_touchPaused{false};std::mutex s_touchStateMutex;
 struct SchemaMutex {void lock(){value.lock();}void unlock(){value.unlock();}std::mutex value;};
 #ifdef _WIN32
@@ -75,28 +75,28 @@ void key(void* value,int,int,int action,int){if(action==1){order.push_back(2);ke
 uint64_t now(){return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());}
 void pump(GLFWwindow& window){inputBridgeStartPumping();inputBridgePumpEvents(&window);inputBridgeStopPumping();}
 int main(){
-    const auto* core=amclInputGetHostApiV1();CHECK(amclInputHostDescriptorPublishV1(core)==0);
+    const auto* core=cmclInputGetHostApiV1();CHECK(cmclInputHostDescriptorPublishV1(core)==0);
     uint64_t epoch=0;CHECK(core->beginSession(&epoch)==0&&core->publishFocus(1)==0);
-    AmclInputSurfacePayload surface{};surface.active=1;surface.widthPx=1280;surface.heightPx=720;surface.density=1;
-    surface.validFields=AMCL_INPUT_SURFACE_FIELD_ALL;surface.publicationGeneration=1;CHECK(core->publishSurface(&surface)==0);
-    AmclInputEvent context{};context.header.abiVersion=1;context.header.structSize=sizeof(context);
-    context.header.eventType=AMCL_INPUT_EVENT_SURFACE_CONTEXT_CHANGED;context.header.source=AMCL_INPUT_SOURCE_SYNTHETIC;
+    CmclInputSurfacePayload surface{};surface.active=1;surface.widthPx=1280;surface.heightPx=720;surface.density=1;
+    surface.validFields=CMCL_INPUT_SURFACE_FIELD_ALL;surface.publicationGeneration=1;CHECK(core->publishSurface(&surface)==0);
+    CmclInputEvent context{};context.header.abiVersion=1;context.header.structSize=sizeof(context);
+    context.header.eventType=CMCL_INPUT_EVENT_SURFACE_CONTEXT_CHANGED;context.header.source=CMCL_INPUT_SOURCE_SYNTHETIC;
     context.payload.surfaceContext.generation=1;context.payload.surfaceContext.windowId=42;context.payload.surfaceContext.displayId=1;
     context.payload.surfaceContext.widthPx=1280;context.payload.surfaceContext.heightPx=720;context.payload.surfaceContext.density=1;
-    context.payload.surfaceContext.validFields=AMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
-        AMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|AMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
+    context.payload.surfaceContext.validFields=CMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
+        CMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|CMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
     CHECK(core->submitEvent(&context)==0);
     // callback与跨namespace产品一样从公告解析owner；测试也在实际初始化阶段发布，不借本地getter。
-    amclLookExecutionPublishV1();
+    cmclLookExecutionPublishV1();
     std::fprintf(stderr,"LOOK TRANSPORT stage configure\n");
     CHECK(inputBridge_configureMenuCursorConsumerV1(1,1)==1);(void)inputBridge_setInputReady(1);
     GLFWwindow window;window.cursorPosCb=moved;g_currentWindow=&window;
     inputBridge_glfwSetTargetV1(reinterpret_cast<uint64_t>(&window),1,42);inputBridge_glfwSetActive(&window,1);
     std::fprintf(stderr,"LOOK TRANSPORT stage grab\n");
     inputBridge_setGrabState(1);inputBridge_setLookPrefixCallbackV1(bridgeLookPrefixCallback);inputBridge_setKeyCallback(key);
-    AmclLookResourceV1 resource{};CHECK(inputBridge_getLookResourceV1(&resource)==1);
-    const auto* look=amclLookExecutionGetPortV1();AmclLookStreamV1 source{};source.size=sizeof(source);source.source=1;
-    source.kind=AMCL_LOOK_TOUCH_DELTA;source.clock=AMCL_LOOK_OWNER_MONOTONIC;source.unit=AMCL_LOOK_VIRTUAL_COUNTS;
+    CmclLookResourceV1 resource{};CHECK(inputBridge_getLookResourceV1(&resource)==1);
+    const auto* look=cmclLookExecutionGetPortV1();CmclLookStreamV1 source{};source.size=sizeof(source);source.source=1;
+    source.kind=CMCL_LOOK_TOUCH_DELTA;source.clock=CMCL_LOOK_OWNER_MONOTONIC;source.unit=CMCL_LOOK_VIRTUAL_COUNTS;
     source.device=9;source.connection=1;source.resource=resource;uint64_t stream=0;CHECK(look->openStream(&source,&stream)==0);
     std::fprintf(stderr,"LOOK TRANSPORT stage velocity\n");
     CHECK(look->submitDelta(stream,9,0,now())==0);std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -107,7 +107,7 @@ int main(){
     CHECK(look->submitDelta(stream,5,0,now())==0);CHECK(inputBridge_submitLookV1(0,0,0,0,1)==1);
     std::fprintf(stderr,"LOOK TRANSPORT stage pump\n");pump(window);CHECK(order.size()==3&&order[0]==1&&order[1]==2&&order[2]==1);
     CHECK(keyCursor>100&&window.cursorX>keyCursor);
-#if AMCL_INPUT_TRACE
+#if CMCL_INPUT_TRACE
     CHECK(lookTraceLines.size()==1&&lookTraceLines[0].find("stage=delivered-callback")!=std::string::npos);
     CHECK(lookTraceLines[0].find("cache=1 callback=1/1")!=std::string::npos&&lookTraceLines[0].find("scope=prefix-abi-only")!=std::string::npos);
     CHECK(lookTraceLines[0].find("ticketTarget=42")!=std::string::npos&&lookTraceLines[0].find("prep=1/-2147483648 claim=1/-2147483648 valid=1/-2147483648")!=std::string::npos);
@@ -117,7 +117,7 @@ int main(){
     // 失败phase是实际prepare对不存在prefix的返回；不新增owner查询或补偿输出，且首失败必须可见。
     const size_t traceBeforeMissing=lookTraceLines.size();const double cursorBeforeMissing=window.cursorX;
     CHECK(bridgeLookPrefixCallback(&window,UINT64_MAX)==0&&window.cursorX==cursorBeforeMissing);
-#if AMCL_INPUT_TRACE
+#if CMCL_INPUT_TRACE
     CHECK(lookTraceLines.size()==traceBeforeMissing+1&&lookTraceLines.back().find("stage=prepare-claim-validate")!=std::string::npos);
     CHECK(lookTraceLines.back().find("cache=0 callback=0/0")!=std::string::npos);
 #else
@@ -128,7 +128,7 @@ int main(){
     for(unsigned failure=2;failure<=4;++failure){
         const size_t before=lookTraceLines.size();
         CHECK(bridgeLookPrefixCallback(&window,UINT64_MAX)==0&&window.cursorX==cursorBeforeMissing);
-#if AMCL_INPUT_TRACE
+#if CMCL_INPUT_TRACE
         CHECK(lookTraceLines.size()==before+(failure==3?0:1));
 #else
         CHECK(lookTraceLines.empty());
@@ -146,18 +146,18 @@ int main(){
     // 交还测试流，重新启用实际窗口。
     CHECK(look->retireStream(stream)==0);inputBridge_glfwSetActive(&window,1);order.clear();
     // delta数学/float运输失败不改变已接受统计，普通UP保自己的尾量，取消精确退休。
-    const auto mathBefore=amcl::input::SourceLookPipelineSnapshot();
-    CHECK(!amclSourceLookSubmit(1,static_cast<double>(std::numeric_limits<float>::max())*2,0,0));
-    CHECK(amcl::input::SourceLookPipelineSnapshot().accepted==mathBefore.accepted);
+    const auto mathBefore=cmcl::input::SourceLookPipelineSnapshot();
+    CHECK(!cmclSourceLookSubmit(1,static_cast<double>(std::numeric_limits<float>::max())*2,0,0));
+    CHECK(cmcl::input::SourceLookPipelineSnapshot().accepted==mathBefore.accepted);
     window.cursorPosCb=nullptr;const double beforeStateOnly=window.cursorX;
-    CHECK(amclSourceLookSubmit(1,5,0,0)&&amclSourceLookFlush(1,true));pump(window);
+    CHECK(cmclSourceLookSubmit(1,5,0,0)&&cmclSourceLookFlush(1,true));pump(window);
     CHECK(window.cursorX>beforeStateOnly);window.cursorPosCb=moved;
     // 实际gyro四函数：schema拒绝、只读context、原lease的policy/resource退休、同值幂等。
     const auto contextBefore=ohos_touch_gyro_lease_context();CHECK(!contextBefore.empty());
     // 对照公开给前端的同一身份语义：刷新率可变，密度位/窗口几何/来源代次必须真实匹配。
-    AmclLookResourceV1 a{},b{};
+    CmclLookResourceV1 a{},b{};
     CHECK(sameGyroResource(a,b));
-    b.context.refreshRateHz=120; b.context.validFields|=AMCL_INPUT_SURFACE_CONTEXT_FIELD_REFRESH_RATE;
+    b.context.refreshRateHz=120; b.context.validFields|=CMCL_INPUT_SURFACE_CONTEXT_FIELD_REFRESH_RATE;
     CHECK(sameGyroResource(a,b));
     b.context.density=-0.0f;CHECK(!sameGyroResource(a,b));
     b.context.density=0.0f; ++b.context.leftPx;CHECK(!sameGyroResource(a,b));
@@ -166,11 +166,11 @@ int main(){
     CHECK(!ohos_retire_touch_gyro_lease("GYRO1:999999")&&!ohos_retire_touch_gyro_lease("GYRO1:01")&&
         !ohos_retire_touch_gyro_lease("GYRO1:18446744073709551616")&&!ohos_retire_touch_gyro_lease("other-source"));
     CHECK(ohos_submit_touch_gyro_lease(lease,1,2,1));pump(window);
-    const AmclLookPolicyV1 policy{sizeof(policy),0,1,.6,0};CHECK(look->applyPolicy(1,&policy)==0&&ohos_touch_gyro_lease_context()==contextBefore);
-    const AmclLookPolicyV1 changed{sizeof(changed),1,2,.1,1};CHECK(look->applyPolicy(1,&changed)==0&&ohos_touch_gyro_lease_context()!=contextBefore);
+    const CmclLookPolicyV1 policy{sizeof(policy),0,1,.6,0};CHECK(look->applyPolicy(1,&policy)==0&&ohos_touch_gyro_lease_context()==contextBefore);
+    const CmclLookPolicyV1 changed{sizeof(changed),1,2,.1,1};CHECK(look->applyPolicy(1,&changed)==0&&ohos_touch_gyro_lease_context()!=contextBefore);
     CHECK(!ohos_submit_touch_gyro_lease(lease,1,2,2)&&ohos_retire_touch_gyro_lease(lease)&&ohos_retire_touch_gyro_lease(lease));
     const auto fresh=ohos_begin_touch_gyro_lease(17);CHECK(!fresh.empty()&&fresh!=lease&&ohos_submit_touch_gyro_lease(fresh,1,2,3));pump(window);
-    CHECK(amclInputGetHostApiV1()->publishFocus(0)==0&&ohos_touch_gyro_lease_context().empty()&&!ohos_submit_touch_gyro_lease(fresh,1,2,4));
+    CHECK(cmclInputGetHostApiV1()->publishFocus(0)==0&&ohos_touch_gyro_lease_context().empty()&&!ohos_submit_touch_gyro_lease(fresh,1,2,4));
     CHECK(ohos_retire_touch_gyro_lease(fresh));
     for(const auto& line:lookTraceLines)std::puts(line.c_str());
     std::puts("LOOK TRANSPORT PASS: actual ring/callback/cache-before-key/future prefix/capacity/reentry");

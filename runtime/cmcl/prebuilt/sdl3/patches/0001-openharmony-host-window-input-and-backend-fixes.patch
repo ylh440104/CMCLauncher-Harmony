@@ -1,8 +1,8 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 new file mode 100644
 index 000000000..64e34caf3
 --- /dev/null
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -0,0 +1,923 @@
 +/*
 +  Simple DirectMedia Layer
@@ -76,7 +76,7 @@ index 000000000..64e34caf3
 +// report the difference between two unrelated coordinate spaces, which shows
 +// up as a large camera jump.
 +
-+#include "SDL_openharmonyamcl.h"
++#include "SDL_openharmonycmcl.h"
 +#include "SDL_openharmonywindow.h"
 +#include "../SDL_sysvideo.h"
 +#include "../../events/SDL_events_c.h"
@@ -105,7 +105,7 @@ index 000000000..64e34caf3
 +// for poll-style dispatch. We attach to the poll-style cursor rather than
 +// adding a third.
 +//
-+// AMCLSDLV:2 gives SDL a dedicated read cursor and keeps menu-pointer transactions
++// CMCLSDLV:2 gives SDL a dedicated read cursor and keeps menu-pointer transactions
 +// intact until the SDL-specific host adapter has applied its present barrier. In
 +// v1 the host folded DOWN into PRESS immediately; because this backend had already
 +// sampled the cursor, Minecraft received PRESS(oldX, oldY) and MOTION(newX, newY)
@@ -118,25 +118,25 @@ index 000000000..64e34caf3
 +// than a theoretical one. If those paths ever need to coexist, the fix is to
 +// add a dedicated read cursor on the host side and switch the symbol looked up
 +// below; nothing else here changes.
-+#define AMCL_EVENT_CHAR         1000
-+#define AMCL_EVENT_CHAR_MODS    1001
-+#define AMCL_EVENT_KEY          1005
-+#define AMCL_EVENT_MOUSE_BUTTON 1006
-+#define AMCL_EVENT_SCROLL       1007
-+#define AMCL_EVENT_MENU_POINTER 1008
-+#define AMCL_EVENT_INPUT_RESET  1009
-+#define AMCL_MENU_POINTER_MOVE   0
-+#define AMCL_MENU_POINTER_DOWN   1
-+#define AMCL_MENU_POINTER_UP     2
-+#define AMCL_MENU_POINTER_CANCEL 3
++#define CMCL_EVENT_CHAR         1000
++#define CMCL_EVENT_CHAR_MODS    1001
++#define CMCL_EVENT_KEY          1005
++#define CMCL_EVENT_MOUSE_BUTTON 1006
++#define CMCL_EVENT_SCROLL       1007
++#define CMCL_EVENT_MENU_POINTER 1008
++#define CMCL_EVENT_INPUT_RESET  1009
++#define CMCL_MENU_POINTER_MOVE   0
++#define CMCL_MENU_POINTER_DOWN   1
++#define CMCL_MENU_POINTER_UP     2
++#define CMCL_MENU_POINTER_CANCEL 3
 +
 +// GLFW action / button values (stable ABI constants, safe to hardcode).
-+#define AMCL_GLFW_RELEASE 0
-+#define AMCL_GLFW_PRESS   1
++#define CMCL_GLFW_RELEASE 0
++#define CMCL_GLFW_PRESS   1
 +
 +// Upper bound on events drained per pump. The ring is bounded, but a runaway
 +// producer should degrade frame pacing rather than wedge the main loop.
-+#define AMCL_PUMP_BUDGET 4096
++#define CMCL_PUMP_BUDGET 4096
 +
 +// ---------------------------------------------------------------------------
 +// Preferred channel: host events that are already SDL-encoded
@@ -150,17 +150,17 @@ index 000000000..64e34caf3
 +// present. Both channels stay wired: the legacy one is the fallback for hosts
 +// that predate this.
 +//
-+// ⚠️ This struct mirrors the host's AmclBackendInputEvent byte for byte. The
++// ⚠️ This struct mirrors the host's CmclBackendInputEvent byte for byte. The
 +// host asserts sizeof == 64 on its side; the SDL_COMPILE_TIME_ASSERT below is
 +// the matching half. A silent layout drift here would read a neighbouring field
 +// as a key code, so it must fail to compile rather than misbehave at runtime.
-+#define AMCL_BACKEND_EVENT_KEY 1u
-+#define AMCL_BACKEND_EVENT_BUTTON 2u
-+#define AMCL_BACKEND_EVENT_WHEEL 3u
-+#define AMCL_BACKEND_EVENT_RESET 4u
-+#define AMCL_BACKEND_ACTION_UP 3u
-+#define AMCL_BACKEND_RESULT_EVENT 1
-+#define AMCL_BACKEND_RESULT_UNAVAILABLE (-3)
++#define CMCL_BACKEND_EVENT_KEY 1u
++#define CMCL_BACKEND_EVENT_BUTTON 2u
++#define CMCL_BACKEND_EVENT_WHEEL 3u
++#define CMCL_BACKEND_EVENT_RESET 4u
++#define CMCL_BACKEND_ACTION_UP 3u
++#define CMCL_BACKEND_RESULT_EVENT 1
++#define CMCL_BACKEND_RESULT_UNAVAILABLE (-3)
 +
 +typedef struct
 +{
@@ -178,10 +178,10 @@ index 000000000..64e34caf3
 +    Uint64 deviceId;
 +    Uint64 monotonicTimeNs;
 +    Uint64 sequence;
-+} AMCL_BackendInputEvent;
++} CMCL_BackendInputEvent;
 +
-+SDL_COMPILE_TIME_ASSERT(amcl_backend_event_size,
-+                        sizeof(AMCL_BackendInputEvent) == 64);
++SDL_COMPILE_TIME_ASSERT(cmcl_backend_event_size,
++                        sizeof(CMCL_BackendInputEvent) == 64);
 +
 +typedef struct
 +{
@@ -201,7 +201,7 @@ index 000000000..64e34caf3
 +    // an older host provides those but not this, and a host that provides this
 +    // still provides those (cursor/grab stay on the legacy accessors, because
 +    // the host's look funnel is the single source of truth for them).
-+    int (*TypedNext)(Uint32 backend, AMCL_BackendInputEvent *out);
++    int (*TypedNext)(Uint32 backend, CMCL_BackendInputEvent *out);
 +    void (*TypedSetActive)(Uint32 backend, int active);
 +    bool typed_available;
 +    bool typed_activated;
@@ -212,7 +212,7 @@ index 000000000..64e34caf3
 +// if SDL is initialised before the host's own library finishes loading, a
 +// single attempt would cache "no host" forever and silently kill all input.
 +// Bounded retries fix that without turning every pump into a dlsym() storm.
-+#define AMCL_RESOLVE_ATTEMPTS 240
++#define CMCL_RESOLVE_ATTEMPTS 240
 +
 +static OPENHARMONY_HostBridge host_bridge;
 +
@@ -251,8 +251,8 @@ index 000000000..64e34caf3
 +    return sym;
 +}
 +
-+#define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
-+#define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:2:"
++#define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
++#define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:2:"
 +
 +// Parse the host's environment channel. All-or-nothing: a partially parsed
 +// descriptor is discarded, because a bridge that can inject events but cannot
@@ -261,12 +261,12 @@ index 000000000..64e34caf3
 +{
 +    // Must be the unsafe (live) getenv: the host publishes this from its own
 +    // init, which can happen after SDL_Init took its environment snapshot.
-+    const char *desc = SDL_getenv_unsafe(AMCL_SDL_BRIDGE_ENV);
-+    if (!desc || SDL_strncmp(desc, AMCL_SDL_BRIDGE_PREFIX, SDL_strlen(AMCL_SDL_BRIDGE_PREFIX)) != 0) {
++    const char *desc = SDL_getenv_unsafe(CMCL_SDL_BRIDGE_ENV);
++    if (!desc || SDL_strncmp(desc, CMCL_SDL_BRIDGE_PREFIX, SDL_strlen(CMCL_SDL_BRIDGE_PREFIX)) != 0) {
 +        return false;
 +    }
 +
-+    const char *cursor = desc + SDL_strlen(AMCL_SDL_BRIDGE_PREFIX);
++    const char *cursor = desc + SDL_strlen(CMCL_SDL_BRIDGE_PREFIX);
 +    uintptr_t slots[7] = { 0, 0, 0, 0, 0, 0, 0 };
 +    for (int i = 0; i < 7; i++) {
 +        char *end = NULL;
@@ -294,9 +294,9 @@ index 000000000..64e34caf3
 +    return true;
 +}
 +
-+#define AMCL_BACKEND_BRIDGE_ENV "AMCL_BACKEND_INPUT_BRIDGE"
-+#define AMCL_BACKEND_BRIDGE_PREFIX "AMCLBEIV:1:"
-+#define AMCL_BACKEND_ID_SDL3 3u
++#define CMCL_BACKEND_BRIDGE_ENV "CMCL_BACKEND_INPUT_BRIDGE"
++#define CMCL_BACKEND_BRIDGE_PREFIX "CMCLBEIV:1:"
++#define CMCL_BACKEND_ID_SDL3 3u
 +
 +// Parse the already-SDL-encoded channel. Independent of the legacy descriptor:
 +// an older host publishes only that one, and this must then stay absent rather
@@ -304,12 +304,12 @@ index 000000000..64e34caf3
 +// -- guessing at a different field order would call an arbitrary address.
 +static bool OPENHARMONY_ResolveTypedBridgeFromEnvironment(OPENHARMONY_HostBridge *bridge)
 +{
-+    const char *desc = SDL_getenv_unsafe(AMCL_BACKEND_BRIDGE_ENV);
-+    if (!desc || SDL_strncmp(desc, AMCL_BACKEND_BRIDGE_PREFIX, SDL_strlen(AMCL_BACKEND_BRIDGE_PREFIX)) != 0) {
++    const char *desc = SDL_getenv_unsafe(CMCL_BACKEND_BRIDGE_ENV);
++    if (!desc || SDL_strncmp(desc, CMCL_BACKEND_BRIDGE_PREFIX, SDL_strlen(CMCL_BACKEND_BRIDGE_PREFIX)) != 0) {
 +        return false;
 +    }
 +
-+    const char *cursor = desc + SDL_strlen(AMCL_BACKEND_BRIDGE_PREFIX);
++    const char *cursor = desc + SDL_strlen(CMCL_BACKEND_BRIDGE_PREFIX);
 +    uintptr_t slots[2] = { 0, 0 };
 +    for (int i = 0; i < 2; i++) {
 +        char *end = NULL;
@@ -327,7 +327,7 @@ index 000000000..64e34caf3
 +        }
 +    }
 +
-+    bridge->TypedNext = (int (*)(Uint32, AMCL_BackendInputEvent *))slots[0];
++    bridge->TypedNext = (int (*)(Uint32, CMCL_BackendInputEvent *))slots[0];
 +    bridge->TypedSetActive = (void (*)(Uint32, int))slots[1];
 +    return true;
 +}
@@ -336,7 +336,7 @@ index 000000000..64e34caf3
 +{
 +    OPENHARMONY_HostBridge *bridge = &host_bridge;
 +
-+    if (bridge->available || (bridge->attempts >= AMCL_RESOLVE_ATTEMPTS)) {
++    if (bridge->available || (bridge->attempts >= CMCL_RESOLVE_ATTEMPTS)) {
 +        return bridge;  // resolved, or we have stopped looking
 +    }
 +    bridge->attempts++;
@@ -345,9 +345,9 @@ index 000000000..64e34caf3
 +    // environment. On OpenHarmony this is the only thing that actually works
 +    // when SDL and the host module were loaded by different loaders -- see the
 +    // measurements in OPENHARMONY_HostSym(). Format, published by the host as
-+    // AMCL_SDL_INPUT_BRIDGE:
++    // CMCL_SDL_INPUT_BRIDGE:
 +    //
-+    //   AMCLSDLV:2:<next>,<setActive>,<notifyPresent>,<setGrab>,<isGrab>,<getCursor>,<setLookCursor>
++    //   CMCLSDLV:2:<next>,<setActive>,<notifyPresent>,<setGrab>,<isGrab>,<getCursor>,<setLookCursor>
 +    //
 +    // decimal uintptr_t values. Magic and version are checked strictly: a
 +    // mismatch means the host is newer or older than this backend, and guessing
@@ -403,7 +403,7 @@ index 000000000..64e34caf3
 +    if (bridge->available) {
 +        SDL_Log("openharmony: using host-provided input bridge (resolved on attempt %d, host module %s)",
 +                bridge->attempts, host_handle ? "found by name" : "in global scope");
-+    } else if (bridge->attempts == AMCL_RESOLVE_ATTEMPTS) {
++    } else if (bridge->attempts == CMCL_RESOLVE_ATTEMPTS) {
 +        // Say which parts were missing: "no bridge" and "a host that exports
 +        // four of the five" need different fixes.
 +        SDL_Log("openharmony: no host input bridge after %d attempts; input will come from XComponent callbacks only "
@@ -628,24 +628,24 @@ index 000000000..64e34caf3
 +// ---------------------------------------------------------------------------
 +static void OPENHARMONY_PumpHostEvents(OPENHARMONY_HostBridge *bridge)
 +{
-+    int budget = AMCL_PUMP_BUDGET;
++    int budget = CMCL_PUMP_BUDGET;
 +    int type = 0, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
 +
 +    while ((budget-- > 0) && bridge->NextEvent(&type, &i1, &i2, &i3, &i4)) {
 +        switch (type) {
-+        case AMCL_EVENT_KEY: {
++        case CMCL_EVENT_KEY: {
 +            const SDL_Scancode scancode = OPENHARMONY_ScancodeFromGlfwKey(i1);
 +            if (scancode != SDL_SCANCODE_UNKNOWN) {
 +                // i2 carries the host's scancode, which is what SDL wants as
 +                // the raw code; fall back to the key itself when absent.
 +                const int rawcode = i2 ? i2 : i1;
-+                SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, rawcode, scancode, i3 != AMCL_GLFW_RELEASE);
++                SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, rawcode, scancode, i3 != CMCL_GLFW_RELEASE);
 +            }
 +            break;
 +        }
 +
-+        case AMCL_EVENT_CHAR:
-+        case AMCL_EVENT_CHAR_MODS: {
++        case CMCL_EVENT_CHAR:
++        case CMCL_EVENT_CHAR_MODS: {
 +            // i1 is a Unicode code point; SDL_SendKeyboardText wants UTF-8.
 +            char utf8[5];
 +            char *end = SDL_UCS4ToUTF8((Uint32)i1, utf8);
@@ -656,22 +656,22 @@ index 000000000..64e34caf3
 +            break;
 +        }
 +
-+        case AMCL_EVENT_MOUSE_BUTTON:
++        case CMCL_EVENT_MOUSE_BUTTON:
 +            if (OPENHARMONY_Window) {
 +                SDL_SendMouseButton(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID,
 +                                    OPENHARMONY_ButtonFromGlfwButton(i1),
-+                                    i2 != AMCL_GLFW_RELEASE);
++                                    i2 != CMCL_GLFW_RELEASE);
 +            }
 +            break;
 +
-+        case AMCL_EVENT_SCROLL:
++        case CMCL_EVENT_SCROLL:
 +            if (OPENHARMONY_Window) {
 +                SDL_SendMouseWheel(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID,
 +                                   (float)i1, (float)i2, SDL_MOUSEWHEEL_NORMAL);
 +            }
 +            break;
 +
-+        case AMCL_EVENT_INPUT_RESET:
++        case CMCL_EVENT_INPUT_RESET:
 +            // The host dropped events (ring overflow) or rebuilt the window, so
 +            // the release half of anything currently held may never arrive.
 +            // Clear *both* devices: dropping only the keyboard leaves a mouse
@@ -703,19 +703,19 @@ index 000000000..64e34caf3
 +        // Align the host's read cursor to "now". Deliberately not a replay:
 +        // keys pressed before SDL existed have long since sent their release.
 +        if (bridge->TypedSetActive) {
-+            bridge->TypedSetActive(AMCL_BACKEND_ID_SDL3, 1);
++            bridge->TypedSetActive(CMCL_BACKEND_ID_SDL3, 1);
 +        }
 +        bridge->typed_activated = true;
 +    }
 +
-+    int budget = AMCL_PUMP_BUDGET;
-+    AMCL_BackendInputEvent event;
++    int budget = CMCL_PUMP_BUDGET;
++    CMCL_BackendInputEvent event;
 +    for (;;) {
 +        if (budget-- <= 0) {
 +            break;
 +        }
-+        const int status = bridge->TypedNext(AMCL_BACKEND_ID_SDL3, &event);
-+        if (status == AMCL_BACKEND_RESULT_UNAVAILABLE) {
++        const int status = bridge->TypedNext(CMCL_BACKEND_ID_SDL3, &event);
++        if (status == CMCL_BACKEND_RESULT_UNAVAILABLE) {
 +            // The host is on the legacy route, so physical edges are in the ring
 +            // and this channel must stay out of the way for good. Latching it off
 +            // matters: retrying every pump would be a per-frame call into the
@@ -725,28 +725,28 @@ index 000000000..64e34caf3
 +            SDL_Log("openharmony: typed input channel unavailable (host on legacy route); using the ring");
 +            return;
 +        }
-+        if (status != AMCL_BACKEND_RESULT_EVENT) {
++        if (status != CMCL_BACKEND_RESULT_EVENT) {
 +            break;  // empty, or an error we must not interpret as input
 +        }
 +        switch (event.eventType) {
-+        case AMCL_BACKEND_EVENT_KEY:
++        case CMCL_BACKEND_EVENT_KEY:
 +            // `rawCode` is the platform hardware scan code when the platform
 +            // reported one. The legacy path could only ever pass the GLFW key
 +            // back as its own raw code, because the first translation dropped it.
 +            SDL_SendKeyboardKey(event.monotonicTimeNs, SDL_DEFAULT_KEYBOARD_ID,
 +                                event.rawCode, (SDL_Scancode)event.code,
-+                                event.action != AMCL_BACKEND_ACTION_UP);
++                                event.action != CMCL_BACKEND_ACTION_UP);
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_BUTTON:
++        case CMCL_BACKEND_EVENT_BUTTON:
 +            if (OPENHARMONY_Window) {
 +                SDL_SendMouseButton(event.monotonicTimeNs, OPENHARMONY_Window,
 +                                    SDL_DEFAULT_MOUSE_ID, (Uint8)event.code,
-+                                    event.action != AMCL_BACKEND_ACTION_UP);
++                                    event.action != CMCL_BACKEND_ACTION_UP);
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_WHEEL:
++        case CMCL_BACKEND_EVENT_WHEEL:
 +            if (OPENHARMONY_Window) {
 +                // Float straight through: the host deliberately does not
 +                // quantise on this channel, because "one detent" is a GLFW
@@ -757,7 +757,7 @@ index 000000000..64e34caf3
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_RESET:
++        case CMCL_BACKEND_EVENT_RESET:
 +            // Same rule as the legacy path: clear both devices. Dropping only
 +            // the keyboard leaves a mouse button latched, which a game reads as
 +            // the player holding attack forever.
@@ -772,7 +772,7 @@ index 000000000..64e34caf3
 +    }
 +}
 +
-+void OPENHARMONY_AMCL_PumpEvents(void)
++void OPENHARMONY_CMCL_PumpEvents(void)
 +{
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    if (!bridge->available) {
@@ -806,7 +806,7 @@ index 000000000..64e34caf3
 +    OPENHARMONY_PumpHostEvents(bridge);
 +
 +    // MENU_POINTER coordinates are committed while NextEvent drains the legacy ring. Before
-+    // AMCLSDLV:2 this pump sampled the cursor only above, then NextEvent immediately returned
++    // CMCLSDLV:2 this pump sampled the cursor only above, then NextEvent immediately returned
 +    // PRESS: Minecraft therefore clicked the previous position and saw the new MOTION one pump
 +    // later (the user had to tap twice). Sample once more after the ring so DOWN's absolute
 +    // position enters SDL now. The host holds PRESS until a successful present, so this MOTION is
@@ -814,7 +814,7 @@ index 000000000..64e34caf3
 +    OPENHARMONY_PumpHostCursor(bridge);
 +}
 +
-+void OPENHARMONY_AMCL_NotifyFramePresented(void)
++void OPENHARMONY_CMCL_NotifyFramePresented(void)
 +{
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    if (bridge->available && bridge->NotifyFramePresented) {
@@ -890,7 +890,7 @@ index 000000000..64e34caf3
 +    return true;  // host owns whether anything is drawn.
 +}
 +
-+void OPENHARMONY_AMCL_InitMouse(void)
++void OPENHARMONY_CMCL_InitMouse(void)
 +{
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    SDL_Mouse *mouse = SDL_GetMouse();
@@ -913,7 +913,7 @@ index 000000000..64e34caf3
 +    host_baseline_valid = false;
 +}
 +
-+void OPENHARMONY_AMCL_QuitMouse(void)
++void OPENHARMONY_CMCL_QuitMouse(void)
 +{
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    // The SDL window still exists while the mouse driver quits, so release first. SetActive(0)
@@ -927,11 +927,11 @@ index 000000000..64e34caf3
 +}
 +
 +#endif // SDL_VIDEO_DRIVER_OPENHARMONY
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.h b/src/video/openharmony/SDL_openharmonyamcl.h
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.h b/src/video/openharmony/SDL_openharmonycmcl.h
 new file mode 100644
 index 000000000..7a685f2b3
 --- /dev/null
-+++ b/src/video/openharmony/SDL_openharmonyamcl.h
++++ b/src/video/openharmony/SDL_openharmonycmcl.h
 @@ -0,0 +1,45 @@
 +/*
 +  Simple DirectMedia Layer
@@ -955,10 +955,10 @@ index 000000000..7a685f2b3
 +*/
 +#include "SDL_internal.h"
 +
-+#ifndef SDL_openharmonyamcl_h_
-+#define SDL_openharmonyamcl_h_
++#ifndef SDL_openharmonycmcl_h_
++#define SDL_openharmonycmcl_h_
 +
-+// Host-driven input for embedded use (see SDL_openharmonyamcl.c for rationale).
++// Host-driven input for embedded use (see SDL_openharmonycmcl.c for rationale).
 +//
 +// When SDL is loaded by a host application that owns the XComponent itself,
 +// SDL never registers the XComponent callbacks, so the Dispatch*Event()
@@ -970,14 +970,14 @@ index 000000000..7a685f2b3
 +
 +// Pull whatever the host has queued and inject it into SDL. Called from
 +// OPENHARMONY_PumpEvents(), i.e. on the thread that calls SDL_PollEvent().
-+extern void OPENHARMONY_AMCL_PumpEvents(void);
-+extern void OPENHARMONY_AMCL_NotifyFramePresented(void);
++extern void OPENHARMONY_CMCL_PumpEvents(void);
++extern void OPENHARMONY_CMCL_NotifyFramePresented(void);
 +
 +// Wire up the mouse driver hooks that map onto the host's grab state.
-+extern void OPENHARMONY_AMCL_InitMouse(void);
-+extern void OPENHARMONY_AMCL_QuitMouse(void);
++extern void OPENHARMONY_CMCL_InitMouse(void);
++extern void OPENHARMONY_CMCL_QuitMouse(void);
 +
-+#endif // SDL_openharmonyamcl_h_
++#endif // SDL_openharmonycmcl_h_
 diff --git a/src/video/openharmony/SDL_openharmonyevents.c b/src/video/openharmony/SDL_openharmonyevents.c
 index c651cb004..9ac240cf7 100644
 --- a/src/video/openharmony/SDL_openharmonyevents.c
@@ -986,7 +986,7 @@ index c651cb004..9ac240cf7 100644
 
  #include "SDL_openharmonyevents.h"
  //#include "SDL_openharmonykeyboard.h"
-+#include "SDL_openharmonyamcl.h"
++#include "SDL_openharmonycmcl.h"
  #include "SDL_openharmonywindow.h"
  #include "../SDL_sysvideo.h"
  #include "../../events/SDL_events_c.h"
@@ -1039,7 +1039,7 @@ index c651cb004..9ac240cf7 100644
 +    // are never registered and this is the only place input can enter: drain
 +    // the host's ring here, on the thread that called SDL_PollEvent().
 +    // No-op when no host bridge is present.
-+    OPENHARMONY_AMCL_PumpEvents();
++    OPENHARMONY_CMCL_PumpEvents();
  }
 
  void OPENHARMONY_QuitEvents(void)
@@ -1051,7 +1051,7 @@ index 278c69423..29b8650f8 100644
  #include "SDL_openharmonyevents.h"
  #include "SDL_openharmonyopengl.h"
  #include "../../core/openharmony/SDL_openharmony.h"
-+#include "SDL_openharmonyamcl.h"
++#include "SDL_openharmonycmcl.h"
 +
 +// ===========================================================================
 +// Desktop-GL requests on a platform that only has EGL/GLES
@@ -1117,7 +1117,7 @@ index 278c69423..29b8650f8 100644
 +    // Keep minor at 0 on purpose: with (major >= 3, minor == 0, profile ES,
 +    // flags == 0) SDL's common layer creates the context through plain
 +    // EGL_CONTEXT_CLIENT_VERSION instead of the EGL_KHR_create_context
-+    // attributes (SDL_egl.c). That is the exact combination AMCL's GLFW-era
++    // attributes (SDL_egl.c). That is the exact combination CMCL's GLFW-era
 +    // EGL path has been shipping on these devices.
 +    _this->gl_config.minor_version = 0;
 +    // SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG (and friends) are desktop-GL-only
@@ -1146,7 +1146,7 @@ index 278c69423..29b8650f8 100644
 
      result = SDL_EGL_SwapBuffers(_this, window->internal->egl_surface);
 +    if (result) {
-+        OPENHARMONY_AMCL_NotifyFramePresented();
++        OPENHARMONY_CMCL_NotifyFramePresented();
 +    }
 
      //OPENHARMONY_UnlockActivityMutex();
@@ -1176,7 +1176,7 @@ index ad03967c5..5a99fc21d 100644
  #include "SDL_openharmonyopengl.h"
  // !!! FIXME
  //#include "SDL_openharmonyclipboard.h"
-+#include "SDL_openharmonyamcl.h"
++#include "SDL_openharmonycmcl.h"
  #include "SDL_openharmonyevents.h"
  //#include "SDL_openharmonykeyboard.h"
  //#include "SDL_openharmonymouse.h"
@@ -1192,12 +1192,12 @@ index ad03967c5..5a99fc21d 100644
 + * which is the module's nm_register_func -- so it only runs when ArkTS imports
 + * libSDL3 as a napi module.
 + *
-+ * AMCL is the other way round: the XComponent belongs to the host (libraryname
++ * CMCL is the other way round: the XComponent belongs to the host (libraryname
 + * 'entry'), and libSDL3 is merely dlopen()ed as a rendering library. That callback
 + * therefore never fires, both pointers stay NULL, and OPENHARMONY_CreateWindow()
 + * fails at its "Don't have Native XComponent or Native Window" check.
 + *
-+ * The host already publishes what we need. AMCL's platform/xcomponent.cpp exports
++ * The host already publishes what we need. CMCL's platform/xcomponent.cpp exports
 + * the native window pointer and its size as environment variables from its own
 + * OnSurfaceCreated, because environment variables are visible across every .so and
 + * are not affected by OHOS linker namespace isolation. glfw_compat.cpp and
@@ -1236,7 +1236,7 @@ index ad03967c5..5a99fc21d 100644
 +    int w = 0;
 +    int h = 0;
 +
-+    const char *ptrstr = SDL_getenv_unsafe("AMCL_NATIVE_WINDOW");
++    const char *ptrstr = SDL_getenv_unsafe("CMCL_NATIVE_WINDOW");
 +    if (ptrstr && (*ptrstr != '\0')) {
 +        char *endp = NULL;
 +        const unsigned long long raw = SDL_strtoull(ptrstr, &endp, 10);
@@ -1244,8 +1244,8 @@ index ad03967c5..5a99fc21d 100644
 +        if ((raw != 0) && (!endp || (*endp == '\0'))) {
 +            // The host publishes the pointer and the two dimensions as three separate
 +            // variables, so a torn state is observable. Only commit once all three agree.
-+            const char *wstr = SDL_getenv_unsafe("AMCL_WINDOW_WIDTH");
-+            const char *hstr = SDL_getenv_unsafe("AMCL_WINDOW_HEIGHT");
++            const char *wstr = SDL_getenv_unsafe("CMCL_WINDOW_WIDTH");
++            const char *hstr = SDL_getenv_unsafe("CMCL_WINDOW_HEIGHT");
 +            const int hw = wstr ? SDL_atoi(wstr) : 0;
 +            const int hh = hstr ? SDL_atoi(hstr) : 0;
 +            if ((hw > 0) && (hh > 0)) {
@@ -1300,7 +1300,7 @@ index ad03967c5..5a99fc21d 100644
 
 +    /* When the host injects the drawable, the display this process can reach is
 +     * the host's surface, not the panel. The host may run that surface at a
-+     * reduced buffer geometry (AMCL render scale), and then everything it
++     * reduced buffer geometry (CMCL render scale), and then everything it
 +     * publishes -- window size, input coordinates -- lives in the scaled space.
 +     * Publishing the panel's physical size here would leave the display mode as
 +     * the one system API handing out geometry from the *other* space: callers
@@ -1308,7 +1308,7 @@ index ad03967c5..5a99fc21d 100644
 +     * the fullscreen mode list, which mirrors it) end up mixing the two spaces,
 +     * which shows up as a constant-factor input offset. The physical size stays
 +     * as the fallback whenever no host surface is published; the live sync in
-+     * SDL_openharmonyamcl.c keeps the mode following later host publications. */
++     * SDL_openharmonycmcl.c keeps the mode following later host publications. */
 +    OPENHARMONY_SyncHostNativeWindow();
 +    if ((injected_window_w > 0) && (injected_window_h > 0)) {
 +        mode.w = injected_window_w;
@@ -1326,7 +1326,7 @@ index ad03967c5..5a99fc21d 100644
 +    // state. Self-disables when no host bridge is present, so this is safe
 +    // regardless of how SDL was loaded. (Separate from the OPENHARMONY_InitMouse
 +    // above, which is still unimplemented.)
-+    OPENHARMONY_AMCL_InitMouse();
++    OPENHARMONY_CMCL_InitMouse();
 +
      // We're done!
      return true;
@@ -1336,7 +1336,7 @@ index ad03967c5..5a99fc21d 100644
      OPENHARMONY_QuitTouch();
  #endif
 +
-+    OPENHARMONY_AMCL_QuitMouse();
++    OPENHARMONY_CMCL_QuitMouse();
  }
 
  static void OPENHARMONY_DeleteDevice(SDL_VideoDevice *device)

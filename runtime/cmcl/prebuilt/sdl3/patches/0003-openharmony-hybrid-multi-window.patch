@@ -1006,13 +1006,13 @@ index 25942837ab72a1c440aa9f881131455f2677ff28..9e71760304ccf587bc572bc050a64b10
  {
  #ifdef SDL_VIDEO_OPENGL_EGL
      if (!_this) {
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473fc6fe96e 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -72,6 +72,8 @@
 
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
  #include "SDL_openharmonywindow.h"
 +#include "SDL_openharmonyvideo.h"
 +#include "SDL_openharmonyopengl.h"
@@ -1029,24 +1029,24 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  // ---------------------------------------------------------------------------
  // Host event ring protocol
 @@ -153,9 +157,15 @@
- #define AMCL_BACKEND_EVENT_BUTTON 2u
- #define AMCL_BACKEND_EVENT_WHEEL 3u
- #define AMCL_BACKEND_EVENT_RESET 4u
-+#define AMCL_BACKEND_EVENT_ABI_VERSION 1u
- #define AMCL_BACKEND_ACTION_UP 3u
-+#define AMCL_BACKEND_ACTION_DOWN 1u
-+#define AMCL_BACKEND_ACTION_REPEAT 2u
- #define AMCL_BACKEND_RESULT_EVENT 1
-+#define AMCL_BACKEND_RESULT_EMPTY 0
-+#define AMCL_BACKEND_RESULT_ABI_ERROR (-2)
- #define AMCL_BACKEND_RESULT_UNAVAILABLE (-3)
-+#define AMCL_BACKEND_RESULT_NOT_READY (-4)
+ #define CMCL_BACKEND_EVENT_BUTTON 2u
+ #define CMCL_BACKEND_EVENT_WHEEL 3u
+ #define CMCL_BACKEND_EVENT_RESET 4u
++#define CMCL_BACKEND_EVENT_ABI_VERSION 1u
+ #define CMCL_BACKEND_ACTION_UP 3u
++#define CMCL_BACKEND_ACTION_DOWN 1u
++#define CMCL_BACKEND_ACTION_REPEAT 2u
+ #define CMCL_BACKEND_RESULT_EVENT 1
++#define CMCL_BACKEND_RESULT_EMPTY 0
++#define CMCL_BACKEND_RESULT_ABI_ERROR (-2)
+ #define CMCL_BACKEND_RESULT_UNAVAILABLE (-3)
++#define CMCL_BACKEND_RESULT_NOT_READY (-4)
 
  typedef struct
  {
 @@ -178,6 +188,92 @@ typedef struct
- SDL_COMPILE_TIME_ASSERT(amcl_backend_event_size,
-                         sizeof(AMCL_BackendInputEvent) == 64);
+ SDL_COMPILE_TIME_ASSERT(cmcl_backend_event_size,
+                         sizeof(CMCL_BackendInputEvent) == 64);
 
 +/* The typed function ABI has no out-buffer length parameter: the producer
 + * writes the v1 envelope directly into the caller's storage.  Consequently a
@@ -1054,20 +1054,20 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 + * is interpreted (and before a future producer could overrun this 64-byte
 + * object).  Keep this check strict; changing the envelope is an ABI bump, not
 + * an in-place optional tail. */
-+static Uint64 amcl_typed_malformed_events;
++static Uint64 cmcl_typed_malformed_events;
 +
-+static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
++static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
 +{
 +    const char *reason = NULL;
 +    if (!event) {
 +        reason = "null";
-+    } else if (event->abiVersion != AMCL_BACKEND_EVENT_ABI_VERSION) {
++    } else if (event->abiVersion != CMCL_BACKEND_EVENT_ABI_VERSION) {
 +        reason = "abi-version";
-+    } else if (event->structSize != sizeof(AMCL_BackendInputEvent)) {
++    } else if (event->structSize != sizeof(CMCL_BackendInputEvent)) {
 +        reason = "struct-size";
 +    } else {
 +        switch (event->eventType) {
-+        case AMCL_BACKEND_EVENT_KEY:
++        case CMCL_BACKEND_EVENT_KEY:
 +            if (event->code <= SDL_SCANCODE_UNKNOWN ||
 +                event->code >= SDL_SCANCODE_COUNT) {
 +                reason = "key-code";
@@ -1075,31 +1075,31 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                /* SDL's event wire field is Uint16; reject truncation rather
 +                 * than silently changing the host hardware identity. */
 +                reason = "raw-code";
-+            } else if (event->action != AMCL_BACKEND_ACTION_DOWN &&
-+                       event->action != AMCL_BACKEND_ACTION_REPEAT &&
-+                       event->action != AMCL_BACKEND_ACTION_UP) {
++            } else if (event->action != CMCL_BACKEND_ACTION_DOWN &&
++                       event->action != CMCL_BACKEND_ACTION_REPEAT &&
++                       event->action != CMCL_BACKEND_ACTION_UP) {
 +                reason = "key-action";
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_BUTTON:
++        case CMCL_BACKEND_EVENT_BUTTON:
 +            if (event->code < SDL_BUTTON_LEFT ||
 +                event->code > SDL_BUTTON_X2) {
 +                reason = "button-code";
-+            } else if (event->action != AMCL_BACKEND_ACTION_DOWN &&
-+                       event->action != AMCL_BACKEND_ACTION_UP) {
++            } else if (event->action != CMCL_BACKEND_ACTION_DOWN &&
++                       event->action != CMCL_BACKEND_ACTION_UP) {
 +                reason = "button-action";
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_WHEEL:
++        case CMCL_BACKEND_EVENT_WHEEL:
 +            if (isnan(event->wheelX) || isinf(event->wheelX) ||
 +                isnan(event->wheelY) || isinf(event->wheelY)) {
 +                reason = "wheel-nonfinite";
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_RESET:
++        case CMCL_BACKEND_EVENT_RESET:
 +            /* resetReason is intentionally open-ended: a newer host may add
 +             * a reason while the required action (release held state) stays
 +             * identical. */
@@ -1115,12 +1115,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        return true;
 +    }
 +
-+    ++amcl_typed_malformed_events;
++    ++cmcl_typed_malformed_events;
 +    /* Host input is untrusted cross-DSO data, but a malformed producer must
 +     * not turn the render loop into a log loop.  Power-of-two samples retain
 +     * an observable diagnostic while bounding steady-state noise. */
-+    if ((amcl_typed_malformed_events &
-+         (amcl_typed_malformed_events - 1u)) == 0u) {
++    if ((cmcl_typed_malformed_events &
++         (cmcl_typed_malformed_events - 1u)) == 0u) {
 +        SDL_LogWarn(SDL_LOG_CATEGORY_INPUT,
 +                    "openharmony: dropping malformed typed input event reason=%s "
 +                    "abi=%u size=%u type=%u action=%u count=%" SDL_PRIu64,
@@ -1129,7 +1129,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                    event ? (unsigned int)event->structSize : 0u,
 +                    event ? (unsigned int)event->eventType : 0u,
 +                    event ? (unsigned int)event->action : 0u,
-+                    amcl_typed_malformed_events);
++                    cmcl_typed_malformed_events);
 +    }
 +    return false;
 +}
@@ -1146,28 +1146,28 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 
  // Give up looking for the host after this many pumps. The bridge normally
 @@ -224,11 +321,133 @@ static OPENHARMONY_HostBridge host_bridge;
- #define AMCL_BRIDGE_ABSENT     3 // gave up for good; no host bridge in this process
+ #define CMCL_BRIDGE_ABSENT     3 // gave up for good; no host bridge in this process
  static SDL_AtomicInt host_bridge_state;
 
 +/* The typed channel was added after the legacy bridge.  Keep its publication
 + * state independent so a host that publishes the two environment descriptors
 + * in adjacent setenv calls cannot be permanently classified as "old" by the
 + * first SDL pump. */
-+#define AMCL_TYPED_UNRESOLVED 0
-+#define AMCL_TYPED_RESOLVING  1
-+#define AMCL_TYPED_READY      2
-+#define AMCL_TYPED_ABSENT     3
++#define CMCL_TYPED_UNRESOLVED 0
++#define CMCL_TYPED_RESOLVING  1
++#define CMCL_TYPED_READY      2
++#define CMCL_TYPED_ABSENT     3
 +static SDL_AtomicInt host_typed_state;
 +static int host_typed_attempts;
 +
 +typedef int (*OPENHARMONY_TypedNextFn)(Uint32 backend,
-+                                       AMCL_BackendInputEvent *out);
++                                       CMCL_BackendInputEvent *out);
 +typedef void (*OPENHARMONY_TypedSetActiveFn)(Uint32 backend, int active);
 +
 +static OPENHARMONY_TypedNextFn OPENHARMONY_GetTypedNext(
 +    const OPENHARMONY_HostBridge *bridge)
 +{
-+    if (!bridge || SDL_GetAtomicInt(&host_typed_state) != AMCL_TYPED_READY) {
++    if (!bridge || SDL_GetAtomicInt(&host_typed_state) != CMCL_TYPED_READY) {
 +        return NULL;
 +    }
 +    SDL_MemoryBarrierAcquire();
@@ -1177,7 +1177,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +static OPENHARMONY_TypedSetActiveFn OPENHARMONY_GetTypedSetActive(
 +    const OPENHARMONY_HostBridge *bridge)
 +{
-+    if (!bridge || SDL_GetAtomicInt(&host_typed_state) != AMCL_TYPED_READY) {
++    if (!bridge || SDL_GetAtomicInt(&host_typed_state) != CMCL_TYPED_READY) {
 +        return NULL;
 +    }
 +    SDL_MemoryBarrierAcquire();
@@ -1192,10 +1192,10 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +static bool host_presented_active;
 +static SDL_AtomicInt host_bridge_pid;
 +
-+static SDL_VideoData *OPENHARMONY_AMCL_GetVideoData(void);
-+bool OPENHARMONY_AMCL_IsPresentedActive(void);
++static SDL_VideoData *OPENHARMONY_CMCL_GetVideoData(void);
++bool OPENHARMONY_CMCL_IsPresentedActive(void);
 +
-+static SDL_Window *OPENHARMONY_AMCL_GetInputWindow(void)
++static SDL_Window *OPENHARMONY_CMCL_GetInputWindow(void)
 +{
 +    SDL_Window *window = OPENHARMONY_Window;
 +    SDL_VideoDevice *device = SDL_GetVideoDevice();
@@ -1220,12 +1220,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 + * allowed to destroy the presented window, so never retain a raw SDL_Window
 + * pointer across two sends.  Re-fetch by object ID at each dispatch boundary
 + * and stop the current pump if the identity or role disappeared. */
-+static SDL_Window *OPENHARMONY_AMCL_GetLiveInputWindow(SDL_WindowID window_id)
++static SDL_Window *OPENHARMONY_CMCL_GetLiveInputWindow(SDL_WindowID window_id)
 +{
 +    SDL_Window *window = window_id ? SDL_GetWindowFromID(window_id) : NULL;
 +    if (!window || !window->internal ||
 +        window->internal->role != OPENHARMONY_WINDOW_PRESENTED ||
-+        !OPENHARMONY_AMCL_IsPresentedActive()) {
++        !OPENHARMONY_CMCL_IsPresentedActive()) {
 +        return NULL;
 +    }
 +    return window;
@@ -1237,7 +1237,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 + * deactivate in the first place.  Keep the same ID/role revalidation as the
 + * normal helper (watchers may destroy the window synchronously) while omitting
 + * only the activation predicate for this one cleanup path. */
-+static SDL_Window *OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(
++static SDL_Window *OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(
 +    SDL_WindowID window_id)
 +{
 +    SDL_Window *window = window_id ? SDL_GetWindowFromID(window_id) : NULL;
@@ -1265,15 +1265,15 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                                    current_pid)) {
 +        SDL_zero(host_bridge);
 +        SDL_MemoryBarrierRelease();
-+        SDL_SetAtomicInt(&host_bridge_state, AMCL_BRIDGE_UNRESOLVED);
++        SDL_SetAtomicInt(&host_bridge_state, CMCL_BRIDGE_UNRESOLVED);
 +        host_last_x = 0.0;
 +        host_last_y = 0.0;
 +        host_last_grabbing = false;
 +        host_baseline_valid = false;
 +        host_presented_active = false;
 +        host_typed_attempts = 0;
-+        SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_UNRESOLVED);
-+        amcl_typed_malformed_events = 0;
++        SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_UNRESOLVED);
++        cmcl_typed_malformed_events = 0;
 +    }
 +}
 
@@ -1281,9 +1281,9 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  //
 @@ -261,6 +480,7 @@ static void *OPENHARMONY_HostSym(void *host_handle, const char *name)
 
- #define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
- #define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:2:"
-+#define AMCL_FOREGROUND_ENV "AMCL_WINDOW_FOREGROUND"
+ #define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
+ #define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:2:"
++#define CMCL_FOREGROUND_ENV "CMCL_WINDOW_FOREGROUND"
 
  // Parse the host's environment channel. All-or-nothing: a partially parsed
  // descriptor is discarded, because a bridge that can inject events but cannot
@@ -1304,10 +1304,10 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +             * parse here keeps that benign ordering from becoming a permanent
 +             * input downgrade.  Function pointers are committed before the
 +             * typed READY store, so readers never call a partial pair. */
-+            if (SDL_GetAtomicInt(&host_typed_state) == AMCL_TYPED_UNRESOLVED &&
++            if (SDL_GetAtomicInt(&host_typed_state) == CMCL_TYPED_UNRESOLVED &&
 +                SDL_CompareAndSwapAtomicInt(&host_typed_state,
-+                                             AMCL_TYPED_UNRESOLVED,
-+                                             AMCL_TYPED_RESOLVING)) {
++                                             CMCL_TYPED_UNRESOLVED,
++                                             CMCL_TYPED_RESOLVING)) {
 +                OPENHARMONY_HostBridge typed;
 +                SDL_zero(typed);
 +                if (OPENHARMONY_ResolveTypedBridgeFromEnvironment(&typed)) {
@@ -1315,30 +1315,30 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                    bridge->TypedSetActive = typed.TypedSetActive;
 +                    bridge->typed_available = true;
 +                    SDL_MemoryBarrierRelease();
-+                    SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_READY);
++                    SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_READY);
 +                    SDL_Log("openharmony: typed input channel became available after legacy bridge resolution");
 +                } else {
 +                    ++host_typed_attempts;
 +                    SDL_SetAtomicInt(&host_typed_state,
-+                                     host_typed_attempts >= AMCL_RESOLVE_ATTEMPTS
-+                                         ? AMCL_TYPED_ABSENT
-+                                         : AMCL_TYPED_UNRESOLVED);
++                                     host_typed_attempts >= CMCL_RESOLVE_ATTEMPTS
++                                         ? CMCL_TYPED_ABSENT
++                                         : CMCL_TYPED_UNRESOLVED);
 +                }
 +            }
 +            SDL_MemoryBarrierAcquire();
              return bridge;
          }
-         if (state == AMCL_BRIDGE_ABSENT) {
+         if (state == CMCL_BRIDGE_ABSENT) {
 @@ -404,6 +652,13 @@ static OPENHARMONY_HostBridge *OPENHARMONY_GetHostBridge(void)
          // both from the same place, so if the legacy one is up and this one is
          // not, the host is simply older -- retrying would never change that.
          bridge->typed_available = OPENHARMONY_ResolveTypedBridgeFromEnvironment(bridge);
 +        if (bridge->typed_available) {
 +            host_typed_attempts = 0;
-+            SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_READY);
++            SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_READY);
 +        } else {
 +            host_typed_attempts = 1;
-+            SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_UNRESOLVED);
++            SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_UNRESOLVED);
 +        }
          SDL_Log("openharmony: using host-provided input bridge (environment channel, attempt %d, typed=%s)",
                  bridge->attempts, bridge->typed_available ? "yes" : "no");
@@ -1348,7 +1348,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
          return;
      }
 -    if (!OPENHARMONY_Window) {
-+    SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
 +    if (!input_window) {
          return;  // no window yet; nothing to attribute motion to.
      }
@@ -1361,7 +1361,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
              host_last_x = x;
              host_last_y = y;
 -            SDL_SendMouseMotion(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID, true, (float)dx, (float)dy);
-+            input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
++            input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
 +            if (!input_window) {
 +                return;
 +            }
@@ -1372,7 +1372,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
              host_last_x = x;
              host_last_y = y;
 -            SDL_SendMouseMotion(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID, false, (float)x, (float)y);
-+            input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
++            input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
 +            if (!input_window) {
 +                return;
 +            }
@@ -1391,7 +1391,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -    if (!OPENHARMONY_Window) {
 +    SDL_Window *input_window = requested_id
 +                                   ? SDL_GetWindowFromID(requested_id)
-+                                   : OPENHARMONY_AMCL_GetInputWindow();
++                                   : OPENHARMONY_CMCL_GetInputWindow();
 +    if (input_window && (!input_window->internal ||
 +                         input_window->internal->role !=
 +                             OPENHARMONY_WINDOW_PRESENTED)) {
@@ -1429,7 +1429,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
      for (int button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2; button++) {
          if (held & SDL_BUTTON_MASK(button)) {
 -            SDL_SendMouseButton(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID, (Uint8)button, false);
-+            input_window = OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(
++            input_window = OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(
 +                input_window_id);
 +            if (!input_window) {
 +                break;
@@ -1453,37 +1453,37 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
      if (!bridge || !bridge->NextEvent) {
          return; // same defensive rule as OPENHARMONY_PumpHostCursor()
      }
-+    SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
 +    if (!input_window) {
 +        return;
 +    }
 +    const SDL_WindowID input_window_id = input_window->id;
 
-     int budget = AMCL_PUMP_BUDGET;
+     int budget = CMCL_PUMP_BUDGET;
      int type = 0, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
 
      while ((budget-- > 0) && bridge->NextEvent(&type, &i1, &i2, &i3, &i4)) {
-+        input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
++        input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
 +        if (!input_window) {
 +            return;
 +        }
          switch (type) {
-         case AMCL_EVENT_KEY: {
+         case CMCL_EVENT_KEY: {
              const SDL_Scancode scancode = OPENHARMONY_ScancodeFromGlfwKey(i1);
 @@ -727,16 +1048,16 @@ static void OPENHARMONY_PumpHostEvents(OPENHARMONY_HostBridge *bridge)
          }
 
-         case AMCL_EVENT_MOUSE_BUTTON:
+         case CMCL_EVENT_MOUSE_BUTTON:
 -            if (OPENHARMONY_Window) {
 -                SDL_SendMouseButton(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID,
 +            if (input_window) {
 +                SDL_SendMouseButton(0, input_window, SDL_DEFAULT_MOUSE_ID,
                                      OPENHARMONY_ButtonFromGlfwButton(i1),
-                                     i2 != AMCL_GLFW_RELEASE);
+                                     i2 != CMCL_GLFW_RELEASE);
              }
              break;
 
-         case AMCL_EVENT_SCROLL:
+         case CMCL_EVENT_SCROLL:
 -            if (OPENHARMONY_Window) {
 -                SDL_SendMouseWheel(0, OPENHARMONY_Window, SDL_DEFAULT_MOUSE_ID,
 +            if (input_window) {
@@ -1514,51 +1514,51 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        // Align the host's read cursor to "now". Deliberately not a replay:
 -        // keys pressed before SDL existed have long since sent their release.
 -        if (bridge->TypedSetActive) {
--            bridge->TypedSetActive(AMCL_BACKEND_ID_SDL3, 1);
+-            bridge->TypedSetActive(CMCL_BACKEND_ID_SDL3, 1);
 -        }
 -        bridge->typed_activated = true;
-+    SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
 +    if (!input_window) {
 +        return;
      }
 +    const SDL_WindowID input_window_id = input_window->id;
 
-     int budget = AMCL_PUMP_BUDGET;
-     AMCL_BackendInputEvent event;
+     int budget = CMCL_PUMP_BUDGET;
+     CMCL_BackendInputEvent event;
 @@ -788,19 +1106,48 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
          if (budget-- <= 0) {
              break;
          }
--        const int status = bridge->TypedNext(AMCL_BACKEND_ID_SDL3, &event);
+-        const int status = bridge->TypedNext(CMCL_BACKEND_ID_SDL3, &event);
 +        /* The host is allowed to leave the output untouched for non-event
 +         * statuses.  Zero it before the call so a buggy producer cannot make
 +         * stale payload bytes look like a newly delivered event. */
 +        SDL_zero(event);
-+        const int status = typed_next(AMCL_BACKEND_ID_SDL3, &event);
-         if (status == AMCL_BACKEND_RESULT_UNAVAILABLE) {
++        const int status = typed_next(CMCL_BACKEND_ID_SDL3, &event);
+         if (status == CMCL_BACKEND_RESULT_UNAVAILABLE) {
              // The host is on the legacy route, so physical edges are in the ring
              // and this channel must stay out of the way for good. Latching it off
              // matters: retrying every pump would be a per-frame call into the
              // host for a channel that cannot become available without a restart
              // (the route bit is startup-latched).
 -            bridge->typed_available = false;
-+            SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_ABSENT);
++            SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_ABSENT);
              SDL_Log("openharmony: typed input channel unavailable (host on legacy route); using the ring");
              return;
          }
-+        if (status == AMCL_BACKEND_RESULT_NOT_READY ||
-+            status == AMCL_BACKEND_RESULT_EMPTY) {
++        if (status == CMCL_BACKEND_RESULT_NOT_READY ||
++            status == CMCL_BACKEND_RESULT_EMPTY) {
 +            /* NOT_READY is retryable (the host may still be publishing its
 +             * table); an empty queue simply ends this pump. */
 +            break;
 +        }
-         if (status != AMCL_BACKEND_RESULT_EVENT) {
+         if (status != CMCL_BACKEND_RESULT_EVENT) {
 -            break;  // empty, or an error we must not interpret as input
 +            /* Any other negative status is an ABI/argument failure, not an
 +             * empty queue. Disable only the typed channel and continue the
 +             * legacy ring, avoiding repeated calls through a bad contract. */
 +            if (status < 0) {
-+                SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_ABSENT);
++                SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_ABSENT);
 +                SDL_LogWarn(SDL_LOG_CATEGORY_INPUT,
 +                            "openharmony: disabling typed input channel after host error status=%d",
 +                            status);
@@ -1571,26 +1571,26 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +             * state, depending on the producer's queue semantics. */
 +            continue;
 +        }
-+        input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
++        input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
 +        if (!input_window) {
 +            return;
          }
          switch (event.eventType) {
-         case AMCL_BACKEND_EVENT_KEY:
+         case CMCL_BACKEND_EVENT_KEY:
 @@ -813,19 +1160,19 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
              break;
 
-         case AMCL_BACKEND_EVENT_BUTTON:
+         case CMCL_BACKEND_EVENT_BUTTON:
 -            if (OPENHARMONY_Window) {
 -                SDL_SendMouseButton(event.monotonicTimeNs, OPENHARMONY_Window,
 +            if (input_window) {
 +                SDL_SendMouseButton(event.monotonicTimeNs, input_window,
                                      SDL_DEFAULT_MOUSE_ID, (Uint8)event.code,
-                                     event.action != AMCL_BACKEND_ACTION_UP);
+                                     event.action != CMCL_BACKEND_ACTION_UP);
              }
              break;
 
-         case AMCL_BACKEND_EVENT_WHEEL:
+         case CMCL_BACKEND_EVENT_WHEEL:
 -            if (OPENHARMONY_Window) {
 +            if (input_window) {
                  // Float straight through: the host deliberately does not
@@ -1612,7 +1612,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 
 @@ -848,10 +1195,45 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
 
- void OPENHARMONY_AMCL_PumpEvents(void)
+ void OPENHARMONY_CMCL_PumpEvents(void)
  {
 +    /* Foreground reconciliation can synchronously dispatch focus/input events;
 +     * a watcher is allowed to destroy the presented window from that boundary.
@@ -1620,7 +1620,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +     * backend object. */
 +    SDL_Window *presented = OPENHARMONY_Window;
 +    const SDL_WindowID presented_id = presented ? presented->id : 0;
-+    OPENHARMONY_AMCL_UpdatePresentedForeground();
++    OPENHARMONY_CMCL_UpdatePresentedForeground();
 +    presented = presented_id ? SDL_GetWindowFromID(presented_id) : NULL;
 +    /* A host-injected XComponent still carries native_xcomponent, but SDL did
 +     * not register the standalone XComponent callbacks in that mode. The host
@@ -1636,7 +1636,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    }
 +    /* Utility-only startup must not consume the host ring. Showing the
 +     * presented window is the activation commit point for both channels. */
-+    if (!OPENHARMONY_AMCL_IsPresentedActive()) {
++    if (!OPENHARMONY_CMCL_IsPresentedActive()) {
 +        return;
 +    }
      OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
@@ -1650,13 +1650,13 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    OPENHARMONY_TypedSetActiveFn typed_set_active =
 +        OPENHARMONY_GetTypedSetActive(bridge);
 +    if (typed_set_active && !bridge->typed_activated) {
-+        typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
++        typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
 +        bridge->typed_activated = true;
 +    }
      // Cursor and grab stay on the legacy accessors in both cases: the host's
      // look funnel owns the accumulated look value and the menu cursor, and a
      // second source for those would desynchronise them from the grab flag.
-@@ -874,7 +1250,7 @@ void OPENHARMONY_AMCL_PumpEvents(void)
+@@ -874,7 +1250,7 @@ void OPENHARMONY_CMCL_PumpEvents(void)
      //     UNAVAILABLE result below latches on.
      //
      // So: typed first (physical, already SDL-encoded), then the ring (the rest).
@@ -1665,9 +1665,9 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
          OPENHARMONY_PumpTypedEvents(bridge);
      }
      OPENHARMONY_PumpHostEvents(bridge);
-@@ -890,7 +1266,19 @@ void OPENHARMONY_AMCL_PumpEvents(void)
+@@ -890,7 +1266,19 @@ void OPENHARMONY_CMCL_PumpEvents(void)
 
- void OPENHARMONY_AMCL_NotifyFramePresented(void)
+ void OPENHARMONY_CMCL_NotifyFramePresented(void)
  {
 +    if (!host_presented_active) {
 +        return;
@@ -1685,11 +1685,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
      if (bridge && bridge->NotifyFramePresented) {
          // This entry point is called only after SDL_EGL_SwapBuffers returned success. A failed
          // swap is not a consumption boundary and must not unlock a pending menu press.
-@@ -898,6 +1286,155 @@ void OPENHARMONY_AMCL_NotifyFramePresented(void)
+@@ -898,6 +1286,155 @@ void OPENHARMONY_CMCL_NotifyFramePresented(void)
      }
  }
 
-+void OPENHARMONY_AMCL_SetPresentedActive(bool active)
++void OPENHARMONY_CMCL_SetPresentedActive(bool active)
 +{
 +    /* A lifecycle edge is a held-input boundary, not just a producer toggle.
 +     * Clear both SDL keyboard and mouse state before changing the host cursors;
@@ -1719,7 +1719,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        }
 +    }
 +    SDL_Window *presented = OPENHARMONY_Window;
-+    SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
++    SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
 +    if (presented && presented->internal &&
 +        presented->internal->native_xcomponent) {
 +        host_presented_active = false;
@@ -1731,7 +1731,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        if (active) {
 +            return;
 +        }
-+        /* SDL-owned XComponent callbacks are not backed by the AMCL bridge;
++        /* SDL-owned XComponent callbacks are not backed by the CMCL bridge;
 +         * never resolve/deactivate a host ring merely because this standalone
 +         * window was hidden or its surface was destroyed. */
 +        return;
@@ -1749,7 +1749,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        OPENHARMONY_TypedSetActiveFn typed_set_active =
 +            OPENHARMONY_GetTypedSetActive(bridge);
 +        if (typed_set_active && !bridge->typed_activated) {
-+            typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
++            typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
 +            bridge->typed_activated = true;
 +        }
 +        return;
@@ -1759,7 +1759,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        OPENHARMONY_GetTypedSetActive(bridge);
 +    if (bridge && bridge->typed_activated) {
 +        if (typed_set_active) {
-+            typed_set_active(AMCL_BACKEND_ID_SDL3, 0);
++            typed_set_active(CMCL_BACKEND_ID_SDL3, 0);
 +        }
 +        bridge->typed_activated = false;
 +    }
@@ -1770,14 +1770,14 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    host_baseline_valid = false;
 +}
 +
-+bool OPENHARMONY_AMCL_IsPresentedActive(void)
++bool OPENHARMONY_CMCL_IsPresentedActive(void)
 +{
-+    SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
++    SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
 +    SDL_Window *presented = OPENHARMONY_Window;
 +    if (videodata && presented && presented->internal &&
 +        presented->internal->native_xcomponent) {
 +        /* SDL-owned XComponent input is delivered directly by the native
-+         * callbacks, not through the AMCL host bridge.  Keep its activation
++         * callbacks, not through the CMCL host bridge.  Keep its activation
 +         * bit separate from host_presented_active (which intentionally stays
 +         * false for that path). */
 +        return videodata->presented_input_active;
@@ -1785,9 +1785,9 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    return host_presented_active;
 +}
 +
-+static bool OPENHARMONY_AMCL_HostIsForeground(void)
++static bool OPENHARMONY_CMCL_HostIsForeground(void)
 +{
-+    const char *value = SDL_getenv_unsafe(AMCL_FOREGROUND_ENV);
++    const char *value = SDL_getenv_unsafe(CMCL_FOREGROUND_ENV);
 +    if (!value || !*value) {
 +        /* Older standalone SDL hosts do not publish the optional focus
 +         * channel; their XComponent callbacks remain the authority. */
@@ -1797,7 +1797,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +           SDL_strcasecmp(value, "false") != 0;
 +}
 +
-+void OPENHARMONY_AMCL_UpdatePresentedForeground(void)
++void OPENHARMONY_CMCL_UpdatePresentedForeground(void)
 +{
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +    SDL_Window *window = OPENHARMONY_Window;
@@ -1806,22 +1806,22 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
 +        window->internal->shown &&
 +        window->internal->surface_state == OPENHARMONY_SURFACE_READY &&
-+        !window->internal->amcl_surface_suspended &&
++        !window->internal->cmcl_surface_suspended &&
 +        (!(window->flags & SDL_WINDOW_OPENGL) ||
 +         window->internal->egl_surface != EGL_NO_SURFACE) &&
-+        OPENHARMONY_AMCL_HostIsForeground()) {
++        OPENHARMONY_CMCL_HostIsForeground()) {
 +        if (window->internal->native_xcomponent) {
 +            return;
 +        }
 +        if (window->internal->native_window_lease_broker) {
 +            Uint64 published_generation = 0;
 +            unsigned int published_state =
-+                AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
++                CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
 +            should_be_active =
-+                OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++                OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +                    &published_generation, &published_state) &&
-+                published_generation == window->internal->amcl_generation &&
-+                published_state == AMCL_NATIVE_WINDOW_PUBLICATION_READY;
++                published_generation == window->internal->cmcl_generation &&
++                published_state == CMCL_NATIVE_WINDOW_PUBLICATION_READY;
 +        } else {
 +            /* A host-injected window without a broker is never an input
 +             * authority.  Do not infer lifecycle from a borrowed pointer. */
@@ -1829,7 +1829,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        }
 +    }
 +    if (should_be_active != host_presented_active) {
-+        OPENHARMONY_AMCL_SetPresentedActive(should_be_active);
++        OPENHARMONY_CMCL_SetPresentedActive(should_be_active);
 +    }
 +#else
 +    /* OpenHarmony's supported build always has EGL; keep the internal helper
@@ -1841,11 +1841,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  // ---------------------------------------------------------------------------
  // Mouse driver hooks
  // ---------------------------------------------------------------------------
-@@ -907,6 +1444,9 @@ void OPENHARMONY_AMCL_NotifyFramePresented(void)
+@@ -907,6 +1444,9 @@ void OPENHARMONY_CMCL_NotifyFramePresented(void)
 
  static bool OPENHARMONY_SetRelativeMouseMode(bool enabled)
  {
-+    if (!host_presented_active || !OPENHARMONY_AMCL_GetInputWindow()) {
++    if (!host_presented_active || !OPENHARMONY_CMCL_GetInputWindow()) {
 +        return SDL_SetError("OpenHarmony: relative mouse mode requires an active presented window");
 +    }
      OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
@@ -1865,18 +1865,18 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
          return SDL_Unsupported();
 @@ -966,7 +1511,23 @@ static bool OPENHARMONY_ShowCursor(SDL_Cursor *cursor)
 
- void OPENHARMONY_AMCL_InitMouse(void)
+ void OPENHARMONY_CMCL_InitMouse(void)
  {
 -    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    OPENHARMONY_ResetHostBridgeForPid();
 +    /* A new SDL video lifetime starts inactive even if a previous lifetime
 +     * ended through an abbreviated teardown.  Explicitly close both host
 +     * consumers before clearing the local activation bits. */
-+    if (SDL_GetAtomicInt(&host_bridge_state) == AMCL_BRIDGE_READY) {
++    if (SDL_GetAtomicInt(&host_bridge_state) == CMCL_BRIDGE_READY) {
 +        OPENHARMONY_TypedSetActiveFn typed_set_active =
 +            OPENHARMONY_GetTypedSetActive(&host_bridge);
 +        if (host_bridge.typed_activated && typed_set_active) {
-+            typed_set_active(AMCL_BACKEND_ID_SDL3, 0);
++            typed_set_active(CMCL_BACKEND_ID_SDL3, 0);
 +        }
 +        if (host_bridge.legacy_activated && host_bridge.SetActive) {
 +            host_bridge.SetActive(0);
@@ -1888,7 +1888,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
      SDL_Mouse *mouse = SDL_GetMouse();
      if (!mouse) {
          return;
-@@ -981,205 +1542,1049 @@ void OPENHARMONY_AMCL_InitMouse(void)
+@@ -981,205 +1542,1049 @@ void OPENHARMONY_CMCL_InitMouse(void)
 
      SDL_SetDefaultCursor(OPENHARMONY_CreateDefaultCursor());
 
@@ -1901,7 +1901,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
      host_baseline_valid = false;
  }
 
- void OPENHARMONY_AMCL_QuitMouse(void)
+ void OPENHARMONY_CMCL_QuitMouse(void)
  {
 -    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
      // The SDL window still exists while the mouse driver quits, so release first. SetActive(0)
@@ -1912,7 +1912,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        bridge->SetActive(0);
 -    }
 -    host_baseline_valid = false;
-+    OPENHARMONY_AMCL_SetPresentedActive(false);
++    OPENHARMONY_CMCL_SetPresentedActive(false);
  }
 
  // ===========================================================================
@@ -1928,12 +1928,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -// abandoned buffer queue -- from then on, with no recovery path. Evidence:
 -// 2026-08-26 low-frame audit §7.2.
 -//
--// Recovery consumes AMCL_NATIVE_WINDOW_SNAPSHOT, a *single* environment value
+-// Recovery consumes CMCL_NATIVE_WINDOW_SNAPSHOT, a *single* environment value
 -// of the form "<generation>:<pointer>:<width>:<height>" that the host
 -// rewrites on every surface publish / resize / clear (glfw_compat.cpp,
 -// publishNativeWindowEnvSnapshot). The generation increases monotonically and
 -// the pointer is 0 while no surface exists. This channel -- not the three
--// legacy AMCL_WINDOW_* variables -- because a single value cannot be read
+-// legacy CMCL_WINDOW_* variables -- because a single value cannot be read
 -// torn across variables, and it is overwritten rather than unset (musl's
 -// unsetenv can free storage out from under a concurrent getenv).
 -//
@@ -1951,7 +1951,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +// rebuilds only the presented window surface.  Auxiliary pbuffer windows and
 +// SDL-owned XComponent callbacks are outside this recovery path.
 
--#define AMCL_WINDOW_SNAPSHOT_ENV "AMCL_NATIVE_WINDOW_SNAPSHOT"
+-#define CMCL_WINDOW_SNAPSHOT_ENV "CMCL_NATIVE_WINDOW_SNAPSHOT"
 
 -typedef struct
 +// ---------------------------------------------------------------------------
@@ -1962,21 +1962,21 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +// the host may retire it immediately after publication.  The broker descriptor
 +// is process-lifetime storage owned by the XComponent host and performs the
 +// reference operation back in that owner image.
-+#define AMCL_NATIVE_WINDOW_LEASE_BROKER_ENV "AMCL_NATIVE_WINDOW_LEASE_BROKER"
-+#define AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION 2u
-+typedef unsigned int AMCL_NativeWindowPublicationState;
-+typedef struct AMCL_NativeWindowLeaseBrokerV2
++#define CMCL_NATIVE_WINDOW_LEASE_BROKER_ENV "CMCL_NATIVE_WINDOW_LEASE_BROKER"
++#define CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION 2u
++typedef unsigned int CMCL_NativeWindowPublicationState;
++typedef struct CMCL_NativeWindowLeaseBrokerV2
  {
 -    Uint64 generation;
 -    void *native_window; // NULL while the host has no surface
 -    int width;
 -    int height;
--} AMCL_WindowSnapshot;
+-} CMCL_WindowSnapshot;
 -
 -// Read and strictly parse the snapshot. false means "no usable snapshot",
 -// which callers must treat as "assume nothing changed" -- the only safe
 -// reading of a value we could not fully understand.
--static bool OPENHARMONY_ReadWindowSnapshot(AMCL_WindowSnapshot *out)
+-static bool OPENHARMONY_ReadWindowSnapshot(CMCL_WindowSnapshot *out)
 +    Uint32 abiVersion;
 +    Uint32 structSize;
 +    int (*acquire)(void *retainedNativeWindow, Uint64 retainedGeneration,
@@ -1987,44 +1987,44 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                                 Uint64 *outGeneration);
 +    void (*endInputPublication)(void);
 +    Uint64 (*peekGeneration)(void);
-+    AMCL_NativeWindowPublicationState (*peekState)(void);
-+} AMCL_NativeWindowLeaseBrokerV2;
++    CMCL_NativeWindowPublicationState (*peekState)(void);
++} CMCL_NativeWindowLeaseBrokerV2;
 +
-+#define AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE \
-+    ((Uint32)(offsetof(AMCL_NativeWindowLeaseBrokerV2, endInputPublication) + \
-+              sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication)))
-+#define AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE \
-+    ((Uint32)(offsetof(AMCL_NativeWindowLeaseBrokerV2, peekState) + \
-+              sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->peekState)))
++#define CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE \
++    ((Uint32)(offsetof(CMCL_NativeWindowLeaseBrokerV2, endInputPublication) + \
++              sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication)))
++#define CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE \
++    ((Uint32)(offsetof(CMCL_NativeWindowLeaseBrokerV2, peekState) + \
++              sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->peekState)))
 +
 +/* Keep the private SDL mirror mechanically self-consistent.  The host side
 + * has the same C layout assertions in its shared ABI header; these checks do
 + * not make a foreign pointer safe by themselves, but they prevent an SDL-only
 + * field insertion/reordering from silently changing the wire contract. */
-+SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_acquire_offset,
-+                        offsetof(AMCL_NativeWindowLeaseBrokerV2, acquire) ==
++SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_acquire_offset,
++                        offsetof(CMCL_NativeWindowLeaseBrokerV2, acquire) ==
 +                            sizeof(Uint32) * 2);
-+SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_release_offset,
-+                        offsetof(AMCL_NativeWindowLeaseBrokerV2, release) ==
-+                            offsetof(AMCL_NativeWindowLeaseBrokerV2, acquire) +
-+                                sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->acquire));
-+SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_core_layout,
-+                        AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ==
-+                            offsetof(AMCL_NativeWindowLeaseBrokerV2, endInputPublication) +
-+                                sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication));
-+SDL_COMPILE_TIME_ASSERT(amcl_lease_broker_tail_layout,
-+                        AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ==
-+                            sizeof(AMCL_NativeWindowLeaseBrokerV2));
++SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_release_offset,
++                        offsetof(CMCL_NativeWindowLeaseBrokerV2, release) ==
++                            offsetof(CMCL_NativeWindowLeaseBrokerV2, acquire) +
++                                sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->acquire));
++SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_core_layout,
++                        CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ==
++                            offsetof(CMCL_NativeWindowLeaseBrokerV2, endInputPublication) +
++                                sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->endInputPublication));
++SDL_COMPILE_TIME_ASSERT(cmcl_lease_broker_tail_layout,
++                        CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ==
++                            sizeof(CMCL_NativeWindowLeaseBrokerV2));
 +
-+static bool OPENHARMONY_AMCL_BrokerDescriptorValid(
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker)
++static bool OPENHARMONY_CMCL_BrokerDescriptorValid(
++    const CMCL_NativeWindowLeaseBrokerV2 *broker)
  {
 -    // Live getenv for the same reason as the window-adoption path: the host
 -    // publishes after SDL_Init's environment snapshot was taken.
--    const char *live = SDL_getenv_unsafe(AMCL_WINDOW_SNAPSHOT_ENV);
+-    const char *live = SDL_getenv_unsafe(CMCL_WINDOW_SNAPSHOT_ENV);
 -    if (!live || (*live == '\0')) {
-+    if (!broker || broker->abiVersion != AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION ||
-+        broker->structSize < AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ||
++    if (!broker || broker->abiVersion != CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION ||
++        broker->structSize < CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_CORE_SIZE ||
 +        !broker->acquire || !broker->release ||
 +        !broker->beginInputPublication || !broker->endInputPublication) {
          return false;
@@ -2039,66 +2039,66 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +     * so the atomic generation/state pair is mandatory for this consumer.
 +     * Accepting a core-only v2 descriptor would make Peek return a permanent
 +     * zero epoch and silently disable surface recovery. */
-+    if (broker->structSize < AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ||
++    if (broker->structSize < CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_PEEK_SIZE ||
 +        !broker->peekGeneration || !broker->peekState) {
 +        return false;
 +    }
 +    return true;
 +}
 +
-+static bool OPENHARMONY_AMCL_BrokerHasPeek(
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker)
++static bool OPENHARMONY_CMCL_BrokerHasPeek(
++    const CMCL_NativeWindowLeaseBrokerV2 *broker)
 +{
-+    return OPENHARMONY_AMCL_BrokerDescriptorValid(broker) &&
++    return OPENHARMONY_CMCL_BrokerDescriptorValid(broker) &&
 +           broker->peekGeneration && broker->peekState;
 +}
 
 -    // "<gen>:<ptr>:<w>:<h>", all decimal, matched against the *entire*
 -    // string -- trailing bytes reject, same rule as the bridge descriptors.
 -    const char *cur = buf;
-+static void *amcl_native_window_lease_broker_atomic;
-+static SDL_AtomicInt amcl_native_window_lease_broker_rejected;
-+static SDL_AtomicInt amcl_native_window_lease_broker_present;
-+static SDL_AtomicInt amcl_native_window_lease_broker_pid;
++static void *cmcl_native_window_lease_broker_atomic;
++static SDL_AtomicInt cmcl_native_window_lease_broker_rejected;
++static SDL_AtomicInt cmcl_native_window_lease_broker_present;
++static SDL_AtomicInt cmcl_native_window_lease_broker_pid;
 +
-+static SDL_VideoData *OPENHARMONY_AMCL_GetVideoData(void)
++static SDL_VideoData *OPENHARMONY_CMCL_GetVideoData(void)
 +{
 +    SDL_VideoDevice *device = SDL_GetVideoDevice();
 +    return device ? (SDL_VideoData *)device->internal : NULL;
 +}
 +
-+static const AMCL_NativeWindowLeaseBrokerV2 *OPENHARMONY_AMCL_ResolveLeaseBroker(void)
++static const CMCL_NativeWindowLeaseBrokerV2 *OPENHARMONY_CMCL_ResolveLeaseBroker(void)
 +{
 +    const int current_pid = (int)getpid();
-+    const int cached_pid = SDL_GetAtomicInt(&amcl_native_window_lease_broker_pid);
++    const int cached_pid = SDL_GetAtomicInt(&cmcl_native_window_lease_broker_pid);
 +    if (cached_pid != current_pid &&
-+        SDL_CompareAndSwapAtomicInt(&amcl_native_window_lease_broker_pid,
++        SDL_CompareAndSwapAtomicInt(&cmcl_native_window_lease_broker_pid,
 +                                    cached_pid, current_pid)) {
 +        /* A forked launcher child inherits the parent's static address space,
 +         * but not necessarily the host publication. Force a fresh descriptor
 +         * parse in the child. */
-+        SDL_SetAtomicPointer(&amcl_native_window_lease_broker_atomic, NULL);
-+        SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 0);
-+        SDL_SetAtomicInt(&amcl_native_window_lease_broker_present, 0);
++        SDL_SetAtomicPointer(&cmcl_native_window_lease_broker_atomic, NULL);
++        SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 0);
++        SDL_SetAtomicInt(&cmcl_native_window_lease_broker_present, 0);
 +    }
-+    const AMCL_NativeWindowLeaseBrokerV2 *cached =
-+        (const AMCL_NativeWindowLeaseBrokerV2 *)SDL_GetAtomicPointer(
-+            &amcl_native_window_lease_broker_atomic);
++    const CMCL_NativeWindowLeaseBrokerV2 *cached =
++        (const CMCL_NativeWindowLeaseBrokerV2 *)SDL_GetAtomicPointer(
++            &cmcl_native_window_lease_broker_atomic);
 +    if (cached) {
 +        return cached;
 +    }
 +
-+    const char *encoded = SDL_getenv_unsafe(AMCL_NATIVE_WINDOW_LEASE_BROKER_ENV);
++    const char *encoded = SDL_getenv_unsafe(CMCL_NATIVE_WINDOW_LEASE_BROKER_ENV);
 +    if (!encoded || !*encoded) {
 +        return NULL;
 +    }
-+    SDL_SetAtomicInt(&amcl_native_window_lease_broker_present, 1);
++    SDL_SetAtomicInt(&cmcl_native_window_lease_broker_present, 1);
 +
 +    char descriptor[128];
 +    SDL_strlcpy(descriptor, encoded, sizeof(descriptor));
 +    char *colon = SDL_strchr(descriptor, ':');
 +    if (!colon) {
-+        SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
++        SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
 +        return NULL;
 +    }
 +    *colon = '\0';
@@ -2108,8 +2108,8 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        return false; // the host never publishes generation 0
 +    const unsigned long abi = SDL_strtoul(descriptor, &end, 10);
 +    if (!end || end == descriptor || *end != '\0' ||
-+        abi != AMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION) {
-+        SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
++        abi != CMCL_NATIVE_WINDOW_LEASE_BROKER_ABI_VERSION) {
++        SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
 +        return NULL;
      }
 -    cur = end + 1;
@@ -2118,24 +2118,24 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        return false;
 +    const unsigned long long raw = SDL_strtoull(colon + 1, &end, 0);
 +    if (!end || end == (colon + 1) || *end != '\0' || raw == 0) {
-+        SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
++        SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
 +        return NULL;
 +    }
 +
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+        (const AMCL_NativeWindowLeaseBrokerV2 *)(uintptr_t)raw;
-+    if (!OPENHARMONY_AMCL_BrokerDescriptorValid(broker)) {
-+        SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 1);
++    const CMCL_NativeWindowLeaseBrokerV2 *broker =
++        (const CMCL_NativeWindowLeaseBrokerV2 *)(uintptr_t)raw;
++    if (!OPENHARMONY_CMCL_BrokerDescriptorValid(broker)) {
++        SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 1);
 +        return NULL;
 +    }
-+    SDL_SetAtomicInt(&amcl_native_window_lease_broker_rejected, 0);
++    SDL_SetAtomicInt(&cmcl_native_window_lease_broker_rejected, 0);
 +    SDL_MemoryBarrierRelease();
-+    SDL_SetAtomicPointer(&amcl_native_window_lease_broker_atomic,
++    SDL_SetAtomicPointer(&cmcl_native_window_lease_broker_atomic,
 +                         (void *)broker);
 +    return broker;
 +}
 +
-+static bool OPENHARMONY_AMCL_AcquireNativeWindowLeaseInternal(
++static bool OPENHARMONY_CMCL_AcquireNativeWindowLeaseInternal(
 +    SDL_WindowData *data, int *width, int *height, Uint64 *generation,
 +    bool steady_state, bool *new_reference)
 +{
@@ -2161,8 +2161,8 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -    const long h = SDL_strtol(cur, &end, 10);
 -    if (!end || (end == cur) || (*end != '\0') || (h < 0)) {
 +
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+        OPENHARMONY_AMCL_ResolveLeaseBroker();
++    const CMCL_NativeWindowLeaseBrokerV2 *broker =
++        OPENHARMONY_CMCL_ResolveLeaseBroker();
 +    if (broker) {
 +        void *native_window = NULL;
 +        int native_width = 0;
@@ -2201,7 +2201,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                if (new_reference) {
 +                    *new_reference = true;
 +                }
-+                SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
++                SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
 +                if (videodata) {
 +                    videodata->lease_acquire++;
 +                    videodata->full_acquire++;
@@ -2230,8 +2230,8 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +         * pointer or another acquisition channel. */
          return false;
      }
-+    if (SDL_GetAtomicInt(&amcl_native_window_lease_broker_rejected) ||
-+        SDL_GetAtomicInt(&amcl_native_window_lease_broker_present)) {
++    if (SDL_GetAtomicInt(&cmcl_native_window_lease_broker_rejected) ||
++        SDL_GetAtomicInt(&cmcl_native_window_lease_broker_present)) {
 +        return SDL_SetError("OpenHarmony: host lease broker descriptor is invalid");
 +    }
 
@@ -2258,7 +2258,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -// path below breaks that assumption -- an adopted window now outlives
 -// publications -- so windows adopted *there* are pinned with
 -// OH_NativeWindow_NativeObjectReference. Create-adopted windows stay
--// unpinned; SDL_WindowData.amcl_holds_window_ref records which case owns a
+-// unpinned; SDL_WindowData.cmcl_holds_window_ref records which case owns a
 -// reference so the release side can never unbalance a count we do not own.
 -//
 -// SDL's OpenHarmony build does not link libnative_window.so (its CMake links
@@ -2267,35 +2267,35 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -// this library: it is a system NDK library whose refcount functions act on
 -// the object passed in, so there is no per-library state that loading "a
 -// second copy" could duplicate.
--typedef int32_t (*AMCL_NativeObjectRefFn)(void *obj);
--static AMCL_NativeObjectRefFn amcl_window_ref;
--static AMCL_NativeObjectRefFn amcl_window_unref;
--static bool amcl_window_ref_lookup_done;
+-typedef int32_t (*CMCL_NativeObjectRefFn)(void *obj);
+-static CMCL_NativeObjectRefFn cmcl_window_ref;
+-static CMCL_NativeObjectRefFn cmcl_window_unref;
+-static bool cmcl_window_ref_lookup_done;
 -
 -// Only ever called from the pump thread (SyncLiveWindow), so plain statics.
 -static void OPENHARMONY_ResolveWindowRefFns(void)
-+bool OPENHARMONY_AMCL_AcquireNativeWindowLease(SDL_WindowData *data,
++bool OPENHARMONY_CMCL_AcquireNativeWindowLease(SDL_WindowData *data,
 +                                                int *width, int *height,
 +                                                Uint64 *generation)
  {
--    if (amcl_window_ref_lookup_done) {
-+    return OPENHARMONY_AMCL_AcquireNativeWindowLeaseInternal(
+-    if (cmcl_window_ref_lookup_done) {
++    return OPENHARMONY_CMCL_AcquireNativeWindowLeaseInternal(
 +        data, width, height, generation, false, NULL);
 +}
 +
-+void OPENHARMONY_AMCL_ReleaseNativeWindowLease(SDL_WindowData *data)
++void OPENHARMONY_CMCL_ReleaseNativeWindowLease(SDL_WindowData *data)
 +{
 +    if (!data) {
          return;
      }
--    amcl_window_ref_lookup_done = true;
+-    cmcl_window_ref_lookup_done = true;
 +    if (data->native_window_lease_owned && data->native_window &&
 +        data->native_window_lease_broker) {
-+        const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+            (const AMCL_NativeWindowLeaseBrokerV2 *)data->native_window_lease_broker;
-+        if (OPENHARMONY_AMCL_BrokerDescriptorValid(broker)) {
++        const CMCL_NativeWindowLeaseBrokerV2 *broker =
++            (const CMCL_NativeWindowLeaseBrokerV2 *)data->native_window_lease_broker;
++        if (OPENHARMONY_CMCL_BrokerDescriptorValid(broker)) {
 +            broker->release(data->native_window);
-+            SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
++            SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
 +            if (videodata) {
 +                videodata->lease_release++;
 +            }
@@ -2306,11 +2306,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    data->native_window_lease_generation = 0;
 +}
 +
-+Uint64 OPENHARMONY_AMCL_PeekNativeWindowGeneration(void)
++Uint64 OPENHARMONY_CMCL_PeekNativeWindowGeneration(void)
 +{
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+        OPENHARMONY_AMCL_ResolveLeaseBroker();
-+    if (OPENHARMONY_AMCL_BrokerHasPeek(broker)) {
++    const CMCL_NativeWindowLeaseBrokerV2 *broker =
++        OPENHARMONY_CMCL_ResolveLeaseBroker();
++    if (OPENHARMONY_CMCL_BrokerHasPeek(broker)) {
 +        return broker->peekGeneration();
 +    }
 +    return 0;
@@ -2322,14 +2322,14 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        void *handle = dlopen("libnative_window.so", RTLD_NOLOAD | RTLD_NOW);
 -        if (!handle) {
 -            handle = dlopen("libnative_window.so", RTLD_NOW);
-+unsigned int OPENHARMONY_AMCL_PeekNativeWindowState(void)
++unsigned int OPENHARMONY_CMCL_PeekNativeWindowState(void)
 +{
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+        OPENHARMONY_AMCL_ResolveLeaseBroker();
-+    if (OPENHARMONY_AMCL_BrokerHasPeek(broker)) {
++    const CMCL_NativeWindowLeaseBrokerV2 *broker =
++        OPENHARMONY_CMCL_ResolveLeaseBroker();
++    if (OPENHARMONY_CMCL_BrokerHasPeek(broker)) {
 +        return (unsigned int)broker->peekState();
 +    }
-+    return AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
++    return CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
 +}
 +
 +/* Read the required atomic generation/state fields as one publication
@@ -2337,12 +2337,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 + * a reader that straddles a replacement still needs the documented
 + * generation/state/generation check before deciding whether EGL surgery is
 + * required. */
-+bool OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++bool OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +    Uint64 *generation, unsigned int *state)
 +{
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+        OPENHARMONY_AMCL_ResolveLeaseBroker();
-+    if (!OPENHARMONY_AMCL_BrokerHasPeek(broker)) {
++    const CMCL_NativeWindowLeaseBrokerV2 *broker =
++        OPENHARMONY_CMCL_ResolveLeaseBroker();
++    if (!OPENHARMONY_CMCL_BrokerHasPeek(broker)) {
 +        /* Do not turn a missing/invalid broker into a stable zero epoch.  A
 +         * caller with an existing surface must treat that as publication loss
 +         * and enter the explicit suspended/retry path. */
@@ -2369,54 +2369,54 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 + * snapshot/refcount fallback; SDL-owned XComponent callbacks have their own
 + * lifecycle and bypass this protocol. */
 +#ifdef SDL_VIDEO_OPENGL_EGL
-+static void OPENHARMONY_AMCL_RefreshDisplayDesktopMode(int w, int h);
++static void OPENHARMONY_CMCL_RefreshDisplayDesktopMode(int w, int h);
 +#endif
 +
-+static void OPENHARMONY_AMCL_ReleasePendingLease(SDL_WindowData *data)
++static void OPENHARMONY_CMCL_ReleasePendingLease(SDL_WindowData *data)
 +{
 +    if (!data) {
 +        return;
 +    }
-+    if (data->amcl_pending_lease_owned && data->amcl_pending_native_window &&
-+        data->amcl_pending_lease_broker) {
++    if (data->cmcl_pending_lease_owned && data->cmcl_pending_native_window &&
++        data->cmcl_pending_lease_broker) {
 +        SDL_WindowData pending;
 +        SDL_zero(pending);
-+        pending.native_window = data->amcl_pending_native_window;
-+        pending.native_window_lease_broker = data->amcl_pending_lease_broker;
++        pending.native_window = data->cmcl_pending_native_window;
++        pending.native_window_lease_broker = data->cmcl_pending_lease_broker;
 +        pending.native_window_lease_owned = true;
-+        pending.native_window_lease_generation = data->amcl_pending_generation;
-+        OPENHARMONY_AMCL_ReleaseNativeWindowLease(&pending);
++        pending.native_window_lease_generation = data->cmcl_pending_generation;
++        OPENHARMONY_CMCL_ReleaseNativeWindowLease(&pending);
 +    }
-+    data->amcl_pending_native_window = NULL;
-+    data->amcl_pending_lease_broker = NULL;
-+    data->amcl_pending_lease_owned = false;
-+    data->amcl_pending_generation = 0;
-+    data->amcl_pending_width = 0;
-+    data->amcl_pending_height = 0;
++    data->cmcl_pending_native_window = NULL;
++    data->cmcl_pending_lease_broker = NULL;
++    data->cmcl_pending_lease_owned = false;
++    data->cmcl_pending_generation = 0;
++    data->cmcl_pending_width = 0;
++    data->cmcl_pending_height = 0;
 +}
 +
-+void OPENHARMONY_AMCL_ReleasePendingNativeWindowLease(SDL_WindowData *data)
++void OPENHARMONY_CMCL_ReleasePendingNativeWindowLease(SDL_WindowData *data)
 +{
-+    OPENHARMONY_AMCL_ReleasePendingLease(data);
++    OPENHARMONY_CMCL_ReleasePendingLease(data);
 +}
 +
-+static void OPENHARMONY_AMCL_StorePendingLease(
++static void OPENHARMONY_CMCL_StorePendingLease(
 +    SDL_WindowData *data, const SDL_WindowData *candidate,
 +    int width, int height, Uint64 generation, bool owns_new_reference)
 +{
-+    OPENHARMONY_AMCL_ReleasePendingLease(data);
-+    data->amcl_pending_native_window = candidate->native_window;
-+    data->amcl_pending_lease_broker = candidate->native_window_lease_broker;
++    OPENHARMONY_CMCL_ReleasePendingLease(data);
++    data->cmcl_pending_native_window = candidate->native_window;
++    data->cmcl_pending_lease_broker = candidate->native_window_lease_broker;
 +    /* A pending tuple is always an independently retained lease.  The
 +     * status=2 broker result reuses data's current lease and therefore must
 +     * never be stored as an unowned tuple. */
-+    data->amcl_pending_lease_owned = owns_new_reference;
-+    data->amcl_pending_generation = generation;
-+    data->amcl_pending_width = width;
-+    data->amcl_pending_height = height;
++    data->cmcl_pending_lease_owned = owns_new_reference;
++    data->cmcl_pending_generation = generation;
++    data->cmcl_pending_width = width;
++    data->cmcl_pending_height = height;
 +}
 +
-+static void OPENHARMONY_AMCL_CommitGeometry(SDL_Window *window,
++static void OPENHARMONY_CMCL_CommitGeometry(SDL_Window *window,
 +                                            SDL_WindowData *data,
 +                                            int width, int height)
 +{
@@ -2425,7 +2425,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    data->surface_height = height;
 +}
 +
-+static bool OPENHARMONY_AMCL_GetRecoveryCandidate(
++static bool OPENHARMONY_CMCL_GetRecoveryCandidate(
 +    SDL_WindowData *data, SDL_WindowData *candidate,
 +    int *width, int *height, Uint64 *generation,
 +    bool *owns_new_reference, bool *from_pending, bool steady_state)
@@ -2433,17 +2433,17 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    SDL_zero(*candidate);
 +    *owns_new_reference = false;
 +    *from_pending = false;
-+    if (data->amcl_pending_native_window &&
-+        data->amcl_pending_generation != 0) {
-+        if (!data->amcl_pending_lease_owned ||
-+            !data->amcl_pending_lease_broker) {
-+            OPENHARMONY_AMCL_ReleasePendingLease(data);
++    if (data->cmcl_pending_native_window &&
++        data->cmcl_pending_generation != 0) {
++        if (!data->cmcl_pending_lease_owned ||
++            !data->cmcl_pending_lease_broker) {
++            OPENHARMONY_CMCL_ReleasePendingLease(data);
 +            return false;
 +        }
-+        const AMCL_NativeWindowLeaseBrokerV2 *pending_broker =
-+            (const AMCL_NativeWindowLeaseBrokerV2 *)data->amcl_pending_lease_broker;
-+        if (!OPENHARMONY_AMCL_BrokerDescriptorValid(pending_broker)) {
-+            OPENHARMONY_AMCL_ReleasePendingLease(data);
++        const CMCL_NativeWindowLeaseBrokerV2 *pending_broker =
++            (const CMCL_NativeWindowLeaseBrokerV2 *)data->cmcl_pending_lease_broker;
++        if (!OPENHARMONY_CMCL_BrokerDescriptorValid(pending_broker)) {
++            OPENHARMONY_CMCL_ReleasePendingLease(data);
 +            return false;
          }
 -        if (handle) {
@@ -2451,26 +2451,26 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -            unref = dlsym(handle, "OH_NativeWindow_NativeObjectUnreference");
 -            // Keep the handle: the library must outlive any reference we
 -            // hold, and it is a process-lifetime system library regardless.
-+        candidate->native_window = data->amcl_pending_native_window;
-+        candidate->native_window_lease_broker = data->amcl_pending_lease_broker;
-+        candidate->native_window_lease_owned = data->amcl_pending_lease_owned;
-+        candidate->native_window_lease_generation = data->amcl_pending_generation;
-+        *width = data->amcl_pending_width;
-+        *height = data->amcl_pending_height;
-+        *generation = data->amcl_pending_generation;
++        candidate->native_window = data->cmcl_pending_native_window;
++        candidate->native_window_lease_broker = data->cmcl_pending_lease_broker;
++        candidate->native_window_lease_owned = data->cmcl_pending_lease_owned;
++        candidate->native_window_lease_generation = data->cmcl_pending_generation;
++        *width = data->cmcl_pending_width;
++        *height = data->cmcl_pending_height;
++        *generation = data->cmcl_pending_generation;
 +        *owns_new_reference = true;
 +        *from_pending = true;
 +        if (!candidate->native_window || *width <= 0 || *height <= 0 ||
 +            *generation == 0) {
-+            OPENHARMONY_AMCL_ReleasePendingLease(data);
++            OPENHARMONY_CMCL_ReleasePendingLease(data);
 +            return false;
          }
 +        return true;
      }
 
 -    if (ref && unref) {
--        amcl_window_ref = (AMCL_NativeObjectRefFn)ref;
--        amcl_window_unref = (AMCL_NativeObjectRefFn)unref;
+-        cmcl_window_ref = (CMCL_NativeObjectRefFn)ref;
+-        cmcl_window_unref = (CMCL_NativeObjectRefFn)unref;
 -    } else {
 -        // Both or neither: a reference that can be taken but never released
 -        // is a leak; a release without the matching take corrupts the count.
@@ -2482,7 +2482,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    candidate->native_window_lease_broker = data->native_window_lease_broker;
 +    candidate->native_window_lease_owned = data->native_window_lease_owned;
 +    candidate->native_window_lease_generation = data->native_window_lease_generation;
-+    if (!OPENHARMONY_AMCL_AcquireNativeWindowLeaseInternal(
++    if (!OPENHARMONY_CMCL_AcquireNativeWindowLeaseInternal(
 +            candidate, width, height, generation, steady_state,
 +            owns_new_reference)) {
 +        return false;
@@ -2490,13 +2490,13 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    return true;
  }
 
--void OPENHARMONY_AMCL_NoteWindowAdopted(SDL_WindowData *data)
+-void OPENHARMONY_CMCL_NoteWindowAdopted(SDL_WindowData *data)
 +#ifdef SDL_VIDEO_OPENGL_EGL
-+static void OPENHARMONY_AMCL_CommitCurrentCache(SDL_VideoDevice *_this,
++static void OPENHARMONY_CMCL_CommitCurrentCache(SDL_VideoDevice *_this,
 +                                                SDL_Window *window,
 +                                                SDL_GLContext context);
 +
-+static bool OPENHARMONY_AMCL_RebindPreviousSurface(
++static bool OPENHARMONY_CMCL_RebindPreviousSurface(
 +    SDL_VideoDevice *_this, SDL_Window *previous_window,
 +    SDL_GLContext context)
  {
@@ -2509,13 +2509,13 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -    // window's creation) the generation stays 0 and the first parseable
 -    // snapshot decides -- including a rebuild if the create path adopted a
 -    // pointer the host has already retired.
--    AMCL_WindowSnapshot snap;
+-    CMCL_WindowSnapshot snap;
 -    if (OPENHARMONY_ReadWindowSnapshot(&snap) && (snap.native_window == data->native_window)) {
--        data->amcl_generation = snap.generation;
+-        data->cmcl_generation = snap.generation;
 +    if (!previous_window || !previous_window->internal || !context) {
 +        const bool result = SDL_EGL_MakeCurrent(_this, NULL, NULL);
 +        if (result) {
-+            OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
++            OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
 +        }
 +        return result;
      }
@@ -2525,21 +2525,21 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    }
 +    const bool result = SDL_EGL_MakeCurrent(_this, previous->egl_surface, context);
 +    if (result) {
-+        OPENHARMONY_AMCL_CommitCurrentCache(_this, previous_window, context);
++        OPENHARMONY_CMCL_CommitCurrentCache(_this, previous_window, context);
 +    }
 +    return result;
  }
 
--void OPENHARMONY_AMCL_ReleaseWindowRef(SDL_WindowData *data)
-+static void OPENHARMONY_AMCL_CommitCurrentCache(SDL_VideoDevice *_this,
+-void OPENHARMONY_CMCL_ReleaseWindowRef(SDL_WindowData *data)
++static void OPENHARMONY_CMCL_CommitCurrentCache(SDL_VideoDevice *_this,
 +                                                SDL_Window *window,
 +                                                SDL_GLContext context)
  {
--    // amcl_holds_window_ref is only ever set after both refcount functions
+-    // cmcl_holds_window_ref is only ever set after both refcount functions
 -    // resolved, so the unref pointer cannot be NULL when this fires.
--    if (data && data->amcl_holds_window_ref) {
--        amcl_window_unref(data->native_window);
--        data->amcl_holds_window_ref = false;
+-    if (data && data->cmcl_holds_window_ref) {
+-        cmcl_window_unref(data->native_window);
+-        data->cmcl_holds_window_ref = false;
 +    SDL_Window *previous = SDL_GL_GetCurrentWindow();
 +    if (previous && previous != window && previous->internal) {
 +        previous->internal->is_current = false;
@@ -2553,16 +2553,16 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    SDL_SetTLS(&_this->current_glctx_tls, context, NULL);
 +}
 +
-+static bool OPENHARMONY_AMCL_IsContextLostError(EGLint error);
++static bool OPENHARMONY_CMCL_IsContextLostError(EGLint error);
 +
-+static bool OPENHARMONY_AMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
++static bool OPENHARMONY_CMCL_SyncBrokerWindow(SDL_VideoDevice *_this,
 +                                               SDL_Window *window,
 +                                               SDL_WindowData *data,
 +                                               SDL_GLContext context,
 +                                               bool force_revalidate)
 +{
 +#ifdef SDL_VIDEO_OPENGL_EGL
-+    if (!_this || !window || !data || data->amcl_recovery_in_progress) {
++    if (!_this || !window || !data || data->cmcl_recovery_in_progress) {
 +        return false;
 +    }
 +    const SDL_WindowID window_id = window->id;
@@ -2572,8 +2572,8 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    }
 +
 +    Uint64 published_generation = 0;
-+    unsigned int published_state = AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
-+    if (!OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++    unsigned int published_state = CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
++    if (!OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +            &published_generation, &published_state)) {
 +        if (videodata) {
 +            videodata->generation_mismatch++;
@@ -2582,11 +2582,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +         * the old surface.  Suspend and let the owner-thread boundary retry
 +         * once a coherent broker tuple can be read. */
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        OPENHARMONY_AMCL_ReleasePendingLease(data);
-+        data->amcl_pending_generation = 0;
++        data->cmcl_surface_suspended = true;
++        OPENHARMONY_CMCL_ReleasePendingLease(data);
++        data->cmcl_pending_generation = 0;
 +        SDL_SetError("OpenHarmony: host NativeWindow publication unavailable");
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +    if (!published_generation) {
@@ -2594,31 +2594,31 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +            videodata->generation_mismatch++;
 +        }
 +        data->surface_state = OPENHARMONY_SURFACE_LOST;
-+        data->amcl_surface_suspended = true;
-+        OPENHARMONY_AMCL_ReleasePendingLease(data);
-+        data->amcl_pending_generation = 0;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        data->cmcl_surface_suspended = true;
++        OPENHARMONY_CMCL_ReleasePendingLease(data);
++        data->cmcl_pending_generation = 0;
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +    if (!force_revalidate &&
-+        published_generation == data->amcl_generation &&
-+        published_state == AMCL_NATIVE_WINDOW_PUBLICATION_READY &&
++        published_generation == data->cmcl_generation &&
++        published_state == CMCL_NATIVE_WINDOW_PUBLICATION_READY &&
 +        data->surface_state == OPENHARMONY_SURFACE_READY &&
-+        !data->amcl_surface_suspended) {
++        !data->cmcl_surface_suspended) {
 +        /* A host may have published this generation after VideoInit used the
 +         * panel-size fallback.  Keep SDL's display/mode cache in the same
 +         * pixel space even when no EGL surgery is needed. */
 +        const int width = data->surface_width;
 +        const int height = data->surface_height;
 +        const bool geometry_changed = window->w != width || window->h != height;
-+        OPENHARMONY_AMCL_RefreshDisplayDesktopMode(width, height);
++        OPENHARMONY_CMCL_RefreshDisplayDesktopMode(width, height);
 +        window = SDL_GetWindowFromID(window_id);
 +        if (!window || !window->internal) {
 +            return false;
 +        }
 +        data = window->internal;
 +        if (geometry_changed) {
-+            OPENHARMONY_AMCL_CommitGeometry(window, data, width, height);
++            OPENHARMONY_CMCL_CommitGeometry(window, data, width, height);
 +            SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, width, height);
 +            window = SDL_GetWindowFromID(window_id);
 +            if (!window || !window->internal) {
@@ -2629,21 +2629,21 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        }
 +        return SDL_GetWindowFromID(window_id) != NULL;
 +    }
-+    if (published_state != AMCL_NATIVE_WINDOW_PUBLICATION_READY) {
++    if (published_state != CMCL_NATIVE_WINDOW_PUBLICATION_READY) {
 +        if (videodata) {
 +            videodata->generation_mismatch++;
 +        }
 +        data->surface_state = OPENHARMONY_SURFACE_LOST;
-+        data->amcl_surface_suspended = true;
-+        OPENHARMONY_AMCL_ReleasePendingLease(data);
-+        data->amcl_pending_generation = published_generation;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        data->cmcl_surface_suspended = true;
++        OPENHARMONY_CMCL_ReleasePendingLease(data);
++        data->cmcl_pending_generation = published_generation;
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +
 +    SDL_LogInfo(SDL_LOG_CATEGORY_VIDEO,
 +                "OPENHARMONY_WINDOW schema=1 event=recovery_begin role=presented old_generation=%" SDL_PRIu64 " new_generation=%" SDL_PRIu64 " old_window=%p",
-+                data->amcl_generation, published_generation,
++                data->cmcl_generation, published_generation,
 +                data->native_window);
 +
 +    /* EGL surface surgery is owner-thread work.  A WindowData ownership mark
@@ -2656,29 +2656,29 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        data->owner_thread != current_thread &&
 +        (data->is_current || data->last_context != NULL)) {
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        data->amcl_pending_generation = published_generation;
++        data->cmcl_surface_suspended = true;
++        data->cmcl_pending_generation = published_generation;
 +        SDL_SetError("OpenHarmony: presented surface recovery deferred to its owner thread");
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +
 +    if (!context) {
-+        context = data->amcl_resume_context;
++        context = data->cmcl_resume_context;
 +    }
-+    if (!context || (data->amcl_resume_thread &&
-+                     data->amcl_resume_thread != SDL_GetCurrentThreadID())) {
++    if (!context || (data->cmcl_resume_thread &&
++                     data->cmcl_resume_thread != SDL_GetCurrentThreadID())) {
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        data->amcl_pending_generation = published_generation;
++        data->cmcl_surface_suspended = true;
++        data->cmcl_pending_generation = published_generation;
 +        SDL_SetError("OpenHarmony: presented surface recovery requires its owner thread/context");
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +    if (!OPENHARMONY_GLES_EnsureWindowConfig(_this, false)) {
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        data->cmcl_surface_suspended = true;
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +
@@ -2688,27 +2688,27 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    Uint64 generation = 0;
 +    bool owns_new_reference = false;
 +    bool candidate_from_pending = false;
-+    bool had_pending_lease = data->amcl_pending_native_window != NULL;
-+    if (had_pending_lease && data->amcl_pending_generation != published_generation) {
-+        OPENHARMONY_AMCL_ReleasePendingLease(data);
++    bool had_pending_lease = data->cmcl_pending_native_window != NULL;
++    if (had_pending_lease && data->cmcl_pending_generation != published_generation) {
++        OPENHARMONY_CMCL_ReleasePendingLease(data);
 +        had_pending_lease = false;
 +    }
 +    const bool steady_state =
 +        !force_revalidate &&
-+        published_generation == data->amcl_generation &&
++        published_generation == data->cmcl_generation &&
 +        data->surface_state == OPENHARMONY_SURFACE_READY &&
-+        !data->amcl_surface_suspended;
-+    if (!OPENHARMONY_AMCL_GetRecoveryCandidate(
++        !data->cmcl_surface_suspended;
++    if (!OPENHARMONY_CMCL_GetRecoveryCandidate(
 +            data, &candidate, &width, &height, &generation,
 +            &owns_new_reference, &candidate_from_pending, steady_state)) {
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        data->amcl_pending_generation = published_generation;
++        data->cmcl_surface_suspended = true;
++        data->cmcl_pending_generation = published_generation;
 +        SDL_SetError("OpenHarmony: unable to acquire the published NativeWindow lease");
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
-+    if (videodata && (generation != data->amcl_generation || force_revalidate)) {
++    if (videodata && (generation != data->cmcl_generation || force_revalidate)) {
 +        videodata->generation_mismatch++;
 +    }
 +
@@ -2717,30 +2717,30 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                                 data->native_window_lease_generation;
 +    if (same_pointer && same_generation && !force_revalidate &&
 +        data->surface_state == OPENHARMONY_SURFACE_READY &&
-+        !data->amcl_surface_suspended) {
++        !data->cmcl_surface_suspended) {
 +        return true;
 +    }
 +
-+    data->amcl_recovery_in_progress = true;
++    data->cmcl_recovery_in_progress = true;
 +    if (same_pointer && !force_revalidate &&
 +        data->surface_state == OPENHARMONY_SURFACE_READY &&
-+        !data->amcl_surface_suspended) {
++        !data->cmcl_surface_suspended) {
 +        Uint64 checkpoint_generation = 0;
-+        unsigned int checkpoint_state = AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
-+        if (!OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++        unsigned int checkpoint_state = CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
++        if (!OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +                &checkpoint_generation, &checkpoint_state) ||
 +            checkpoint_generation != generation ||
-+            checkpoint_state != AMCL_NATIVE_WINDOW_PUBLICATION_READY) {
++            checkpoint_state != CMCL_NATIVE_WINDOW_PUBLICATION_READY) {
 +            if (candidate_from_pending) {
-+                OPENHARMONY_AMCL_ReleasePendingLease(data);
++                OPENHARMONY_CMCL_ReleasePendingLease(data);
 +            } else if (owns_new_reference) {
-+                OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
++                OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
 +            }
 +            data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+            data->amcl_pending_generation = checkpoint_generation;
-+            data->amcl_surface_suspended = true;
-+            data->amcl_recovery_in_progress = false;
-+            OPENHARMONY_AMCL_SetPresentedActive(false);
++            data->cmcl_pending_generation = checkpoint_generation;
++            data->cmcl_surface_suspended = true;
++            data->cmcl_recovery_in_progress = false;
++            OPENHARMONY_CMCL_SetPresentedActive(false);
 +            return false;
 +        }
 +        /* Same NativeWindow, new publication: the BufferQueue remains valid;
@@ -2750,31 +2750,31 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        data->native_window_lease_broker = candidate.native_window_lease_broker;
 +        data->native_window_lease_owned = candidate.native_window_lease_owned;
 +        data->native_window_lease_generation = candidate.native_window_lease_generation;
-+        data->amcl_generation = generation;
++        data->cmcl_generation = generation;
 +        data->surface_state = OPENHARMONY_SURFACE_READY;
-+        data->amcl_surface_suspended = false;
++        data->cmcl_surface_suspended = false;
 +        if (owns_new_reference) {
-+            OPENHARMONY_AMCL_ReleaseNativeWindowLease(&old);
++            OPENHARMONY_CMCL_ReleaseNativeWindowLease(&old);
 +        }
 +        SDL_SetPointerProperty(SDL_GetWindowProperties(window),
 +                               SDL_PROP_WINDOW_OPENHARMONY_WINDOW_POINTER,
 +                               data->native_window);
 +        const bool geometry_changed = window->w != width || window->h != height;
-+        OPENHARMONY_AMCL_CommitGeometry(window, data, width, height);
++        OPENHARMONY_CMCL_CommitGeometry(window, data, width, height);
 +        if (candidate_from_pending) {
 +            /* The pending lease was transferred into `data`; clear only the
 +             * bookkeeping tuple and do not release the live lease. */
-+            data->amcl_pending_native_window = NULL;
-+            data->amcl_pending_lease_broker = NULL;
-+            data->amcl_pending_lease_owned = false;
-+            data->amcl_pending_generation = 0;
-+            data->amcl_pending_width = 0;
-+            data->amcl_pending_height = 0;
++            data->cmcl_pending_native_window = NULL;
++            data->cmcl_pending_lease_broker = NULL;
++            data->cmcl_pending_lease_owned = false;
++            data->cmcl_pending_generation = 0;
++            data->cmcl_pending_width = 0;
++            data->cmcl_pending_height = 0;
 +        } else {
-+            OPENHARMONY_AMCL_ReleasePendingLease(data);
++            OPENHARMONY_CMCL_ReleasePendingLease(data);
 +        }
-+        data->amcl_recovery_in_progress = false;
-+        OPENHARMONY_AMCL_RefreshDisplayDesktopMode(width, height);
++        data->cmcl_recovery_in_progress = false;
++        OPENHARMONY_CMCL_RefreshDisplayDesktopMode(width, height);
 +        window = SDL_GetWindowFromID(window_id);
 +        if (!window || !window->internal) {
 +            return false;
@@ -2782,13 +2782,13 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        data = window->internal;
 +        SDL_LogInfo(SDL_LOG_CATEGORY_VIDEO,
 +                    "OPENHARMONY_WINDOW schema=1 event=recovery_commit role=presented generation=%" SDL_PRIu64 " window=%p size=%dx%d same_pointer=1",
-+                    data->amcl_generation, data->native_window, width, height);
++                    data->cmcl_generation, data->native_window, width, height);
 +        if (geometry_changed) {
 +            SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, width, height);
 +        }
 +        /* Run the activation edge last: event delivery above may synchronously
 +         * destroy the window, so no stale WindowData is touched afterwards. */
-+        OPENHARMONY_AMCL_UpdatePresentedForeground();
++        OPENHARMONY_CMCL_UpdatePresentedForeground();
 +        return true;
 +    }
 +
@@ -2797,8 +2797,8 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    SDL_WindowData old_lease = *data;
 +    const bool different_pointer = !same_pointer;
 +    EGLSurface new_surface = EGL_NO_SURFACE;
-+    data->amcl_resume_context = context;
-+    data->amcl_resume_thread = SDL_GetCurrentThreadID();
++    data->cmcl_resume_context = context;
++    data->cmcl_resume_thread = SDL_GetCurrentThreadID();
 +
 +    if (different_pointer) {
 +        /* A different NativeWindow can own a second EGLSurface while the old
@@ -2816,14 +2816,14 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                SDL_EGL_DestroySurface(_this, new_surface);
 +            }
 +            if (owns_new_reference && !candidate_from_pending) {
-+                OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
++                OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
 +            }
 +            data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+            data->amcl_surface_suspended = true;
++            data->cmcl_surface_suspended = true;
 +            const bool context_lost =
-+                OPENHARMONY_AMCL_IsContextLostError(bind_error);
-+            data->amcl_recovery_in_progress = false;
-+            OPENHARMONY_AMCL_SetPresentedActive(false);
++                OPENHARMONY_CMCL_IsContextLostError(bind_error);
++            data->cmcl_recovery_in_progress = false;
++            OPENHARMONY_CMCL_SetPresentedActive(false);
 +            if (context_lost) {
 +                SDL_Window *live_window = SDL_GetWindowFromID(window_id);
 +                return live_window
@@ -2844,7 +2844,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +         * Detach/destroy first and retain an explicit pending lease/context so
 +         * the same owner thread can resume after a transient create failure. */
 +        if (!had_pending_lease && owns_new_reference) {
-+            OPENHARMONY_AMCL_StorePendingLease(
++            OPENHARMONY_CMCL_StorePendingLease(
 +                data, &candidate, width, height, generation, true);
 +        }
 +        EGLint unbind_error = EGL_SUCCESS;
@@ -2853,11 +2853,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +            SDL_EGL_MakeCurrentWithError(_this, NULL, NULL, &unbind_error);
 +        if (!unbound) {
 +            data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+            data->amcl_surface_suspended = true;
++            data->cmcl_surface_suspended = true;
 +            const bool context_lost =
-+                OPENHARMONY_AMCL_IsContextLostError(unbind_error);
-+            data->amcl_recovery_in_progress = false;
-+            OPENHARMONY_AMCL_SetPresentedActive(false);
++                OPENHARMONY_CMCL_IsContextLostError(unbind_error);
++            data->cmcl_recovery_in_progress = false;
++            OPENHARMONY_CMCL_SetPresentedActive(false);
 +            if (context_lost) {
 +                SDL_Window *live_window = SDL_GetWindowFromID(window_id);
 +                return live_window
@@ -2868,7 +2868,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +            return false;
 +        }
 +        if (previous_window == window) {
-+            OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
++            OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
 +        }
 +        if (old_surface != EGL_NO_SURFACE) {
 +            SDL_EGL_DestroySurface(_this, old_surface);
@@ -2889,7 +2889,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                SDL_EGL_DestroySurface(_this, new_surface);
 +            }
 +            if (previous_window && previous_window != window) {
-+                OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window,
++                OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window,
 +                                                       context);
 +            }
 +            data->egl_surface = EGL_NO_SURFACE;
@@ -2897,11 +2897,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                                   SDL_PROP_WINDOW_OPENHARMONY_SURFACE_POINTER,
 +                                   NULL);
 +            data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+            data->amcl_surface_suspended = true;
++            data->cmcl_surface_suspended = true;
 +            const bool context_lost =
-+                OPENHARMONY_AMCL_IsContextLostError(bind_error);
-+            data->amcl_recovery_in_progress = false;
-+            OPENHARMONY_AMCL_SetPresentedActive(false);
++                OPENHARMONY_CMCL_IsContextLostError(bind_error);
++            data->cmcl_recovery_in_progress = false;
++            OPENHARMONY_CMCL_SetPresentedActive(false);
 +            if (context_lost) {
 +                SDL_Window *live_window = SDL_GetWindowFromID(window_id);
 +                return live_window
@@ -2928,11 +2928,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +            /* `new_surface` is current and the old same-pointer surface was
 +             * already retired; unbind before destroying the new one. */
 +            if (SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
-+                OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
++                OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
 +            }
 +            data->is_current = false;
 +        } else {
-+            OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window,
++            OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window,
 +                                                   context);
 +            data->is_current = false;
 +        }
@@ -2947,12 +2947,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +            data->swap_interval = previous_swap_interval;
 +        }
 +        if (different_pointer && owns_new_reference && !candidate_from_pending) {
-+            OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
++            OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
 +        }
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        data->amcl_recovery_in_progress = false;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        data->cmcl_surface_suspended = true;
++        data->cmcl_recovery_in_progress = false;
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
      }
 +
@@ -2960,18 +2960,18 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +     * commit a pointer/size pair that was already superseded by the time the
 +     * new surface became current. */
 +    Uint64 committed_generation = 0;
-+    unsigned int committed_state = AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
++    unsigned int committed_state = CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
 +    const bool committed_publication =
-+        OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++        OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +            &committed_generation, &committed_state);
 +    if (!committed_publication || committed_generation != generation ||
-+        committed_state != AMCL_NATIVE_WINDOW_PUBLICATION_READY) {
++        committed_state != CMCL_NATIVE_WINDOW_PUBLICATION_READY) {
 +        if (previous_window == window) {
 +            if (SDL_EGL_MakeCurrent(_this, NULL, NULL)) {
-+                OPENHARMONY_AMCL_CommitCurrentCache(_this, NULL, NULL);
++                OPENHARMONY_CMCL_CommitCurrentCache(_this, NULL, NULL);
 +            }
 +        } else {
-+            OPENHARMONY_AMCL_RebindPreviousSurface(_this, previous_window,
++            OPENHARMONY_CMCL_RebindPreviousSurface(_this, previous_window,
 +                                                   context);
 +        }
 +        /* Rebinding the previous window may make an auxiliary pbuffer
@@ -2980,10 +2980,10 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +        data->is_current = false;
 +        SDL_EGL_DestroySurface(_this, new_surface);
 +        if (different_pointer && owns_new_reference && !candidate_from_pending) {
-+            OPENHARMONY_AMCL_ReleaseNativeWindowLease(&candidate);
++            OPENHARMONY_CMCL_ReleaseNativeWindowLease(&candidate);
 +        } else if (!different_pointer &&
 +                   (candidate_from_pending || owns_new_reference)) {
-+            OPENHARMONY_AMCL_ReleasePendingLease(data);
++            OPENHARMONY_CMCL_ReleasePendingLease(data);
 +        }
 +        if (different_pointer) {
 +            data->has_swap_interval = previous_has_swap_interval;
@@ -2992,10 +2992,10 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +            data->has_swap_interval = 0;
 +        }
 +        data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        data->amcl_surface_suspended = true;
-+        data->amcl_pending_generation = committed_generation;
-+        data->amcl_recovery_in_progress = false;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        data->cmcl_surface_suspended = true;
++        data->cmcl_pending_generation = committed_generation;
++        data->cmcl_recovery_in_progress = false;
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        return false;
 +    }
 +
@@ -3004,14 +3004,14 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    data->native_window_lease_owned = candidate.native_window_lease_owned;
 +    data->native_window_lease_generation = candidate.native_window_lease_generation;
 +    data->egl_surface = new_surface;
-+    data->amcl_generation = generation;
++    data->cmcl_generation = generation;
 +    data->surface_state = OPENHARMONY_SURFACE_READY;
-+    data->amcl_surface_suspended = false;
-+    data->amcl_resume_context = NULL;
-+    data->amcl_resume_thread = 0;
++    data->cmcl_surface_suspended = false;
++    data->cmcl_resume_context = NULL;
++    data->cmcl_resume_thread = 0;
 +    data->owner_thread = SDL_GetCurrentThreadID();
 +    data->last_context = context;
-+    OPENHARMONY_AMCL_CommitCurrentCache(_this, window, context);
++    OPENHARMONY_CMCL_CommitCurrentCache(_this, window, context);
 +    SDL_SetPointerProperty(SDL_GetWindowProperties(window),
 +                           SDL_PROP_WINDOW_OPENHARMONY_WINDOW_POINTER,
 +                           data->native_window);
@@ -3019,26 +3019,26 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +                           SDL_PROP_WINDOW_OPENHARMONY_SURFACE_POINTER,
 +                           (void *)data->egl_surface);
 +    const bool geometry_changed = window->w != width || window->h != height;
-+    OPENHARMONY_AMCL_CommitGeometry(window, data, width, height);
++    OPENHARMONY_CMCL_CommitGeometry(window, data, width, height);
 +
 +    if (different_pointer) {
 +        if (old_surface != EGL_NO_SURFACE) {
 +            SDL_EGL_DestroySurface(_this, old_surface);
 +        }
 +        if (owns_new_reference) {
-+            OPENHARMONY_AMCL_ReleaseNativeWindowLease(&old_lease);
++            OPENHARMONY_CMCL_ReleaseNativeWindowLease(&old_lease);
 +        }
 +    } else if (owns_new_reference) {
-+        OPENHARMONY_AMCL_ReleaseNativeWindowLease(&old_lease);
++        OPENHARMONY_CMCL_ReleaseNativeWindowLease(&old_lease);
 +    }
-+    data->amcl_pending_native_window = NULL;
-+    data->amcl_pending_lease_broker = NULL;
-+    data->amcl_pending_lease_owned = false;
-+    data->amcl_pending_generation = 0;
-+    data->amcl_pending_width = 0;
-+    data->amcl_pending_height = 0;
-+    data->amcl_recovery_in_progress = false;
-+    OPENHARMONY_AMCL_RefreshDisplayDesktopMode(width, height);
++    data->cmcl_pending_native_window = NULL;
++    data->cmcl_pending_lease_broker = NULL;
++    data->cmcl_pending_lease_owned = false;
++    data->cmcl_pending_generation = 0;
++    data->cmcl_pending_width = 0;
++    data->cmcl_pending_height = 0;
++    data->cmcl_recovery_in_progress = false;
++    OPENHARMONY_CMCL_RefreshDisplayDesktopMode(width, height);
 +    window = SDL_GetWindowFromID(window_id);
 +    if (!window || !window->internal) {
 +        return false;
@@ -3046,12 +3046,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    data = window->internal;
 +    SDL_LogInfo(SDL_LOG_CATEGORY_VIDEO,
 +                "OPENHARMONY_WINDOW schema=1 event=recovery_commit role=presented generation=%" SDL_PRIu64 " window=%p size=%dx%d same_pointer=%d",
-+                data->amcl_generation, data->native_window, width, height,
++                data->cmcl_generation, data->native_window, width, height,
 +                different_pointer ? 0 : 1);
 +    if (geometry_changed) {
 +        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, width, height);
 +    }
-+    OPENHARMONY_AMCL_UpdatePresentedForeground();
++    OPENHARMONY_CMCL_UpdatePresentedForeground();
 +    return true;
 +#else
 +    (void)_this;
@@ -3070,7 +3070,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  // ---------------------------------------------------------------------------
  // Display geometry follows the host surface
  // ---------------------------------------------------------------------------
-+static bool OPENHARMONY_AMCL_IsContextLostError(EGLint error)
++static bool OPENHARMONY_CMCL_IsContextLostError(EGLint error)
 +{
 +#ifdef EGL_CONTEXT_LOST
 +    if (error == EGL_CONTEXT_LOST) {
@@ -3083,7 +3083,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  // On this platform the surface IS the display: there is no mode switching and
  // nothing else an application window could cover. VideoInit therefore
  // publishes the host-injected size as the desktop mode when a surface is
-@@ -1201,6 +2606,7 @@ static void OPENHARMONY_AMCL_RefreshDisplayDesktopMode(int w, int h)
+@@ -1201,6 +2606,7 @@ static void OPENHARMONY_CMCL_RefreshDisplayDesktopMode(int w, int h)
      if ((display->desktop_mode.w == w) && (display->desktop_mode.h == h)) {
          return; // steady state: two int compares per pump
      }
@@ -3091,7 +3091,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 
      SDL_DisplayMode mode;
      SDL_copyp(&mode, &display->desktop_mode);
-@@ -1227,186 +2633,95 @@ static void OPENHARMONY_AMCL_RefreshDisplayDesktopMode(int w, int h)
+@@ -1227,186 +2633,95 @@ static void OPENHARMONY_CMCL_RefreshDisplayDesktopMode(int w, int h)
      const bool was_fullscreen_active = display->fullscreen_active;
      display->fullscreen_active = false;
      SDL_SetDesktopDisplayMode(display, &mode);
@@ -3106,18 +3106,18 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  }
  #endif // SDL_VIDEO_OPENGL_EGL
 
--void OPENHARMONY_AMCL_SyncLiveWindow(SDL_VideoDevice *_this)
-+void OPENHARMONY_AMCL_RefreshPresentedGeometry(int width, int height)
+-void OPENHARMONY_CMCL_SyncLiveWindow(SDL_VideoDevice *_this)
++void OPENHARMONY_CMCL_RefreshPresentedGeometry(int width, int height)
 +{
 +#ifdef SDL_VIDEO_OPENGL_EGL
-+    OPENHARMONY_AMCL_RefreshDisplayDesktopMode(width, height);
++    OPENHARMONY_CMCL_RefreshDisplayDesktopMode(width, height);
 +#else
 +    (void)width;
 +    (void)height;
 +#endif
 +}
 +
-+bool OPENHARMONY_AMCL_PreparePresentedWindow(SDL_VideoDevice *_this,
++bool OPENHARMONY_CMCL_PreparePresentedWindow(SDL_VideoDevice *_this,
 +                                              SDL_Window *window,
 +                                              SDL_GLContext context,
 +                                              bool force_revalidate)
@@ -3142,11 +3142,11 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        return; // recovery is EGL surgery; nothing safe to do for e.g. Vulkan
 -    }
 -
--    AMCL_WindowSnapshot snap;
+-    CMCL_WindowSnapshot snap;
 -    if (!OPENHARMONY_ReadWindowSnapshot(&snap)) {
 -        return; // no (parseable) snapshot: assume nothing changed
 -    }
--    if (snap.generation == data->amcl_generation) {
+-    if (snap.generation == data->cmcl_generation) {
 -        // Steady state, by far the most common exit -- after enforcing one
 -        // invariant: while a publication is live, the display mode and the
 -        // window's cached size must both equal that publication's size.
@@ -3162,7 +3162,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        // realigns window->w/h with the announced size, so the next pump
 -        // takes the silent path again.
 -        if (snap.native_window && (snap.width > 0) && (snap.height > 0)) {
--            OPENHARMONY_AMCL_RefreshDisplayDesktopMode(snap.width, snap.height);
+-            OPENHARMONY_CMCL_RefreshDisplayDesktopMode(snap.width, snap.height);
 -            if ((window->w != snap.width) || (window->h != snap.height)) {
 -                SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, snap.width, snap.height);
 -            }
@@ -3170,7 +3170,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +    }
 +    if (data->native_xcomponent) {
 +        if (data->surface_state != OPENHARMONY_SURFACE_READY ||
-+            data->amcl_surface_suspended) {
++            data->cmcl_surface_suspended) {
 +            return SDL_SetError(
 +                "OpenHarmony: standalone XComponent surface is unavailable; recreate the SDL window");
          }
@@ -3188,12 +3188,12 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        // with. The flag makes swaps fail fast instead of handing EGL a
 -        // retired buffer queue; the next epoch with a window rebuilds.
 -        SDL_Log("openharmony: host surface lost (generation %" SDL_PRIu64 " -> %" SDL_PRIu64 "); suspending presentation",
--                data->amcl_generation, snap.generation);
--        data->amcl_surface_suspended = true;
--        data->amcl_generation = snap.generation;
+-                data->cmcl_generation, snap.generation);
+-        data->cmcl_surface_suspended = true;
+-        data->cmcl_generation = snap.generation;
 -        return;
 +    if (data->native_window_lease_broker) {
-+        return OPENHARMONY_AMCL_SyncBrokerWindow(
++        return OPENHARMONY_CMCL_SyncBrokerWindow(
 +            _this, window, data, context, force_revalidate);
      }
 +    return SDL_SetError(
@@ -3207,15 +3207,15 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 +#endif
 +}
 
--    if (!data->amcl_surface_suspended && (snap.native_window == data->native_window)) {
+-    if (!data->cmcl_surface_suspended && (snap.native_window == data->native_window)) {
 -        // Same OHNativeWindow, new epoch, and the surface was never lost:
 -        // a resize (the host bumps the generation for those too). The EGL
 -        // surface tracks its window's buffer size by itself; only SDL's
 -        // cached geometry needs to catch up. Core dedupes if nothing changed.
 -        SDL_Log("openharmony: host surface resized (generation %" SDL_PRIu64 " -> %" SDL_PRIu64 ", %dx%d)",
--                data->amcl_generation, snap.generation, snap.width, snap.height);
--        data->amcl_generation = snap.generation;
--        OPENHARMONY_AMCL_RefreshDisplayDesktopMode(snap.width, snap.height);
+-                data->cmcl_generation, snap.generation, snap.width, snap.height);
+-        data->cmcl_generation = snap.generation;
+-        OPENHARMONY_CMCL_RefreshDisplayDesktopMode(snap.width, snap.height);
 -        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, snap.width, snap.height);
 -        return;
 -    }
@@ -3231,10 +3231,10 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -    SDL_GLContext ctx = SDL_GL_GetCurrentContext();
 -    if (ctx && (SDL_GL_GetCurrentWindow() == window)) {
 -        // Normal case: the pumping thread holds the binding.
--    } else if (!ctx && data->amcl_resume_context && (SDL_GetCurrentThreadID() == data->amcl_resume_thread)) {
+-    } else if (!ctx && data->cmcl_resume_context && (SDL_GetCurrentThreadID() == data->cmcl_resume_thread)) {
 -        // This thread already started a rebuild, unbound itself, and then
 -        // failed partway (surface creation). Resume with the saved context.
--        ctx = data->amcl_resume_context;
+-        ctx = data->cmcl_resume_context;
 -    } else {
 -        // Not this thread's binding to touch. Skip; the generation stays
 -        // unadopted, so the next pump retries. Log once per epoch (one
@@ -3245,7 +3245,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -            SDL_Log("openharmony: new host surface (generation %" SDL_PRIu64 ") pending; pump thread does not hold the GL binding, deferring rebuild",
 -                    snap.generation);
 -        }
-+void OPENHARMONY_AMCL_SyncLiveWindow(SDL_VideoDevice *_this)
++void OPENHARMONY_CMCL_SyncLiveWindow(SDL_VideoDevice *_this)
 +{
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +    SDL_Window *window = OPENHARMONY_GetPresentedWindow(_this);
@@ -3254,14 +3254,14 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
      }
 -
 -    SDL_Log("openharmony: adopting new host surface (generation %" SDL_PRIu64 " -> %" SDL_PRIu64 ", window %p -> %p, %dx%d)",
--            data->amcl_generation, snap.generation, data->native_window,
+-            data->cmcl_generation, snap.generation, data->native_window,
 -            snap.native_window, snap.width, snap.height);
 -
 -    // Save the resume state *before* unbinding: every failure below leaves
 -    // this thread with no current context, and the retry gate above must
 -    // recognise it as the owner of the interrupted rebuild.
--    data->amcl_resume_context = ctx;
--    data->amcl_resume_thread = SDL_GetCurrentThreadID();
+-    data->cmcl_resume_context = ctx;
+-    data->cmcl_resume_thread = SDL_GetCurrentThreadID();
 -
 -    // Unbind through the public entry point: it clears SDL's cached
 -    // (window, context) pair, without which the rebind below would
@@ -3281,16 +3281,16 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -    // comment above), and dropping a count we do not own would double-free.
 -    OPENHARMONY_ResolveWindowRefFns();
 -    void *old_native_window = data->native_window;
--    const bool old_pinned = data->amcl_holds_window_ref;
+-    const bool old_pinned = data->cmcl_holds_window_ref;
 -    bool new_pinned = false;
--    if (amcl_window_ref && (amcl_window_ref(snap.native_window) == 0)) {
+-    if (cmcl_window_ref && (cmcl_window_ref(snap.native_window) == 0)) {
 -        new_pinned = true;
 -    }
 -    if (old_pinned) {
--        amcl_window_unref(old_native_window);
+-        cmcl_window_unref(old_native_window);
 -    }
 -    data->native_window = snap.native_window;
--    data->amcl_holds_window_ref = new_pinned;
+-    data->cmcl_holds_window_ref = new_pinned;
 -    SDL_SetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_OPENHARMONY_WINDOW_POINTER, data->native_window);
 -
 -    data->egl_surface = SDL_EGL_CreateSurface(_this, window, (NativeWindowType)data->native_window);
@@ -3304,7 +3304,7 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -            SDL_Log("openharmony: EGL surface rebuild failed for generation %" SDL_PRIu64 " (%s); will retry",
 -                    snap.generation, SDL_GetError());
 -        }
--        data->amcl_surface_suspended = true;
+-        data->cmcl_surface_suspended = true;
 +    SDL_WindowData *data = window->internal;
 +    if (data->role != OPENHARMONY_WINDOW_PRESENTED ||
 +        data->native_xcomponent ||
@@ -3318,25 +3318,25 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
 -        // The surface exists but the context would not bind. Unlikely (a GLES
 -        // context is not tied to one surface); stay suspended and let the
 -        // next pump retry through the resume gate above.
--        data->amcl_surface_suspended = true;
+-        data->cmcl_surface_suspended = true;
 -        return;
 +    SDL_GLContext context = NULL;
 +    if (SDL_GL_GetCurrentWindow() == window) {
 +        context = SDL_GL_GetCurrentContext();
-+    } else if (data->amcl_resume_context &&
-+               data->amcl_resume_thread == SDL_GetCurrentThreadID()) {
-+        context = data->amcl_resume_context;
++    } else if (data->cmcl_resume_context &&
++               data->cmcl_resume_thread == SDL_GetCurrentThreadID()) {
++        context = data->cmcl_resume_context;
      }
 -
--    data->amcl_resume_context = NULL;
--    data->amcl_resume_thread = 0;
--    data->amcl_surface_suspended = false;
--    data->amcl_generation = snap.generation;
+-    data->cmcl_resume_context = NULL;
+-    data->cmcl_resume_thread = 0;
+-    data->cmcl_surface_suspended = false;
+-    data->cmcl_generation = snap.generation;
 -
 -    // Geometry may have changed with the surface; SDL core dedupes if not.
--    OPENHARMONY_AMCL_RefreshDisplayDesktopMode(snap.width, snap.height);
+-    OPENHARMONY_CMCL_RefreshDisplayDesktopMode(snap.width, snap.height);
 -    SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, snap.width, snap.height);
-+    (void)OPENHARMONY_AMCL_SyncBrokerWindow(
++    (void)OPENHARMONY_CMCL_SyncBrokerWindow(
 +        _this, window, data, context, false);
  #else
      (void)_this;
@@ -3345,31 +3345,31 @@ index 30344fe83955a0b8c6ce72a742191afbb86aa71d..f1a64d90882cba4518d9a080df9ef473
  }
 
  #endif // SDL_VIDEO_DRIVER_OPENHARMONY
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.h b/src/video/openharmony/SDL_openharmonyamcl.h
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.h b/src/video/openharmony/SDL_openharmonycmcl.h
 index c7f8ec6311eb028d9a9cef4e808f889c2d05defe..681674d271fef2bb183780ea0ee6b9db00409947 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.h
-+++ b/src/video/openharmony/SDL_openharmonyamcl.h
+--- a/src/video/openharmony/SDL_openharmonycmcl.h
++++ b/src/video/openharmony/SDL_openharmonycmcl.h
 @@ -37,36 +37,51 @@
  // OPENHARMONY_PumpEvents(), i.e. on the thread that calls SDL_PollEvent().
- extern void OPENHARMONY_AMCL_PumpEvents(void);
- extern void OPENHARMONY_AMCL_NotifyFramePresented(void);
-+extern void OPENHARMONY_AMCL_SetPresentedActive(bool active);
-+extern bool OPENHARMONY_AMCL_IsPresentedActive(void);
+ extern void OPENHARMONY_CMCL_PumpEvents(void);
+ extern void OPENHARMONY_CMCL_NotifyFramePresented(void);
++extern void OPENHARMONY_CMCL_SetPresentedActive(bool active);
++extern bool OPENHARMONY_CMCL_IsPresentedActive(void);
 +/* Reconcile the shown presented window with the host foreground/surface
 + * publication.  This is intentionally cheap on the steady path and is called
 + * before input pumping and presentation boundaries. */
-+extern void OPENHARMONY_AMCL_UpdatePresentedForeground(void);
++extern void OPENHARMONY_CMCL_UpdatePresentedForeground(void);
 
  // Wire up the mouse driver hooks that map onto the host's grab state.
- extern void OPENHARMONY_AMCL_InitMouse(void);
- extern void OPENHARMONY_AMCL_QuitMouse(void);
+ extern void OPENHARMONY_CMCL_InitMouse(void);
+ extern void OPENHARMONY_CMCL_QuitMouse(void);
 
  // --- Live-window surface recovery -----------------------------------------
 -// A host-injected window used to keep presenting into whatever OHNativeWindow
 -// it was created on: once the host destroyed/recreated its XComponent surface
 -// the EGL surface pointed at a retired window forever. These entry points let
 -// the backend track the host's surface publications (the single-value
--// AMCL_NATIVE_WINDOW_SNAPSHOT environment channel) and rebuild the EGL
+-// CMCL_NATIVE_WINDOW_SNAPSHOT environment channel) and rebuild the EGL
 -// surface of a *live* window. All three are safe no-ops when SDL owns its own
 -// XComponent, or when the host publishes no snapshot channel.
 +// A host-injected window must retain a versioned NativeWindow lease for its
@@ -3384,38 +3384,38 @@ index c7f8ec6311eb028d9a9cef4e808f889c2d05defe..681674d271fef2bb183780ea0ee6b9db
 
 -// Record which host publication the window's native_window was adopted under.
 -// Call once from OPENHARMONY_CreateWindow after SDL_WindowData is filled in.
--extern void OPENHARMONY_AMCL_NoteWindowAdopted(struct SDL_WindowData *data);
+-extern void OPENHARMONY_CMCL_NoteWindowAdopted(struct SDL_WindowData *data);
 -
 -// Compare the live window against the host's snapshot; recover from surface
 +// Compare the live window against the broker publication; recover from surface
  // loss / replacement / resize. Called once per event pump, on the thread that
  // called SDL_PollEvent().
- extern void OPENHARMONY_AMCL_SyncLiveWindow(struct SDL_VideoDevice *_this);
-+extern bool OPENHARMONY_AMCL_PreparePresentedWindow(struct SDL_VideoDevice *_this,
+ extern void OPENHARMONY_CMCL_SyncLiveWindow(struct SDL_VideoDevice *_this);
++extern bool OPENHARMONY_CMCL_PreparePresentedWindow(struct SDL_VideoDevice *_this,
 +                                                     SDL_Window *window,
 +                                                     SDL_GLContext context,
 +                                                     bool force_revalidate);
 
 -// Release the OH_NativeWindow reference the recovery path may hold. Call from
 -// OPENHARMONY_DestroyWindow before SDL_WindowData is freed.
--extern void OPENHARMONY_AMCL_ReleaseWindowRef(struct SDL_WindowData *data);
+-extern void OPENHARMONY_CMCL_ReleaseWindowRef(struct SDL_WindowData *data);
 +/* Versioned host NativeWindow lease.  The implementation validates the
 + * append-only ABI descriptor before any function pointer is called.  A
 + * successful acquire owns one reference until ReleaseNativeWindowLease. */
-+extern bool OPENHARMONY_AMCL_AcquireNativeWindowLease(struct SDL_WindowData *data,
++extern bool OPENHARMONY_CMCL_AcquireNativeWindowLease(struct SDL_WindowData *data,
 +                                                       int *width, int *height,
 +                                                       Uint64 *generation);
-+extern void OPENHARMONY_AMCL_ReleaseNativeWindowLease(struct SDL_WindowData *data);
-+extern void OPENHARMONY_AMCL_ReleasePendingNativeWindowLease(struct SDL_WindowData *data);
-+extern Uint64 OPENHARMONY_AMCL_PeekNativeWindowGeneration(void);
-+extern unsigned int OPENHARMONY_AMCL_PeekNativeWindowState(void);
-+extern bool OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++extern void OPENHARMONY_CMCL_ReleaseNativeWindowLease(struct SDL_WindowData *data);
++extern void OPENHARMONY_CMCL_ReleasePendingNativeWindowLease(struct SDL_WindowData *data);
++extern Uint64 OPENHARMONY_CMCL_PeekNativeWindowGeneration(void);
++extern unsigned int OPENHARMONY_CMCL_PeekNativeWindowState(void);
++extern bool OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +    Uint64 *generation, unsigned int *state);
 +/* Publish the adopted host buffer geometry to SDL's desktop/current display
 + * mode cache.  This is needed when the host surface appears after SDL_Init. */
-+extern void OPENHARMONY_AMCL_RefreshPresentedGeometry(int width, int height);
++extern void OPENHARMONY_CMCL_RefreshPresentedGeometry(int width, int height);
 
- #endif // SDL_openharmonyamcl_h_
+ #endif // SDL_openharmonycmcl_h_
 diff --git a/src/video/openharmony/SDL_openharmonyevents.c b/src/video/openharmony/SDL_openharmonyevents.c
 index 6ea6c35a188961c71391d11a37b4b3d6b58517db..b94d1fad3d9d4e9b1c52d7ea238967c1a26fa3d3 100644
 --- a/src/video/openharmony/SDL_openharmonyevents.c
@@ -3434,7 +3434,7 @@ index 6ea6c35a188961c71391d11a37b4b3d6b58517db..b94d1fad3d9d4e9b1c52d7ea238967c1
 +    if (!presented || !presented->internal ||
 +        presented->internal->native_xcomponent != component ||
 +        presented->internal->native_window != window ||
-+        !OPENHARMONY_AMCL_IsPresentedActive()) {
++        !OPENHARMONY_CMCL_IsPresentedActive()) {
 +        return NULL;
 +    }
 +    if (window_id) {
@@ -3468,7 +3468,7 @@ index 6ea6c35a188961c71391d11a37b4b3d6b58517db..b94d1fad3d9d4e9b1c52d7ea238967c1
 +    if (!presented || !presented->internal ||
 +        presented->internal->native_xcomponent != component ||
 +        presented->internal->native_window != window ||
-+        !OPENHARMONY_AMCL_IsPresentedActive()) {
++        !OPENHARMONY_CMCL_IsPresentedActive()) {
 +        return;
 +    }
 +    const float normalized_x = presented->w ? (event.x / ((float) presented->w)) : 0.0f;
@@ -3503,7 +3503,7 @@ index 6ea6c35a188961c71391d11a37b4b3d6b58517db..b94d1fad3d9d4e9b1c52d7ea238967c1
          case OH_NATIVEXCOMPONENT_MOUSE_RELEASE:
              // these are bitmasks, so while I _assume_ you won't see more than one button per event, check them all separately, just in case.
 -            #define CHECK_BUTTON(ohos, sdl) if (event.button & OH_NATIVEXCOMPONENT_##ohos##_BUTTON) { SDL_SendMouseButton((Uint64) event.timestamp, OPENHARMONY_Window, mouseid, SDL_BUTTON_##sdl, down); }
-+            #define CHECK_BUTTON(ohos, sdl) if (event.button & OH_NATIVEXCOMPONENT_##ohos##_BUTTON) { presented = SDL_GetWindowFromID(window_id); if (presented && presented->internal && presented->internal->native_xcomponent == component && presented->internal->native_window == window && OPENHARMONY_AMCL_IsPresentedActive()) { SDL_SendMouseButton((Uint64) event.timestamp, presented, mouseid, SDL_BUTTON_##sdl, down); } }
++            #define CHECK_BUTTON(ohos, sdl) if (event.button & OH_NATIVEXCOMPONENT_##ohos##_BUTTON) { presented = SDL_GetWindowFromID(window_id); if (presented && presented->internal && presented->internal->native_xcomponent == component && presented->internal->native_window == window && OPENHARMONY_CMCL_IsPresentedActive()) { SDL_SendMouseButton((Uint64) event.timestamp, presented, mouseid, SDL_BUTTON_##sdl, down); } }
              CHECK_BUTTON(LEFT, LEFT);
              CHECK_BUTTON(RIGHT, RIGHT);
              CHECK_BUTTON(MIDDLE, MIDDLE);
@@ -3516,7 +3516,7 @@ index 6ea6c35a188961c71391d11a37b4b3d6b58517db..b94d1fad3d9d4e9b1c52d7ea238967c1
 +            if (presented && presented->internal &&
 +                presented->internal->native_xcomponent == component &&
 +                presented->internal->native_window == window &&
-+                OPENHARMONY_AMCL_IsPresentedActive()) {
++                OPENHARMONY_CMCL_IsPresentedActive()) {
 +                SDL_SendMouseMotion((Uint64) event.timestamp, presented,
 +                                    mouseid, false, event.x, event.y);
 +            }
@@ -3529,7 +3529,7 @@ index 6ea6c35a188961c71391d11a37b4b3d6b58517db..b94d1fad3d9d4e9b1c52d7ea238967c1
      // on the primary consumer a swap follows this pump on the same thread.
 -    // No-op when SDL owns its XComponent or no snapshot channel exists.
 +    // No-op when SDL owns its XComponent or no broker publication exists.
-     OPENHARMONY_AMCL_SyncLiveWindow(_this);
+     OPENHARMONY_CMCL_SyncLiveWindow(_this);
 
      // Input normally arrives asynchronously through the XComponent callbacks
 diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmony/SDL_openharmonyopengl.c
@@ -3539,7 +3539,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 @@ -32,6 +32,7 @@
  #include "SDL_openharmonyopengl.h"
  #include "../../core/openharmony/SDL_openharmony.h"
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
 +#include "../../events/SDL_windowevents_c.h"
 
  // ===========================================================================
@@ -4066,7 +4066,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +    if (device && device->internal) {
 +        ((SDL_VideoData *)device->internal)->renderer_fatal = true;
 +    }
-+    SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
++    SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
 +    SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 +                 "OPENHARMONY_WINDOW schema=1 event=renderer_fatal operation=%s role=%s id=%u error=%s",
 +                 operation,
@@ -4125,7 +4125,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +        return false;
 +    }
 +    const SDL_WindowData *data = window->internal;
-+    return data->amcl_surface_suspended &&
++    return data->cmcl_surface_suspended &&
 +           (data->surface_state == OPENHARMONY_SURFACE_LOST ||
 +            data->surface_state == OPENHARMONY_SURFACE_RECREATE_PENDING);
 +}
@@ -4142,7 +4142,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +        previous_id ? SDL_GetWindowFromID(previous_id) : NULL;
 +    if (previous_window && previous_window->internal && context &&
 +        previous_window->internal->surface_state == OPENHARMONY_SURFACE_READY &&
-+        !previous_window->internal->amcl_surface_suspended &&
++        !previous_window->internal->cmcl_surface_suspended &&
 +        previous_window->internal->egl_surface != EGL_NO_SURFACE) {
 +        if (SDL_EGL_MakeCurrent(_this, previous_window->internal->egl_surface,
 +                                context)) {
@@ -4167,7 +4167,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +bool OPENHARMONY_GLES_MakeCurrent(SDL_VideoDevice *_this, SDL_Window *window, SDL_GLContext context)
 +{
 +    const SDL_WindowID requested_window_id = window ? window->id : 0;
-+    OPENHARMONY_AMCL_UpdatePresentedForeground();
++    OPENHARMONY_CMCL_UpdatePresentedForeground();
 +    if (requested_window_id) {
 +        /* Foreground reconciliation may release input synchronously; a user
 +         * watcher can destroy the target window while that event is pushed. */
@@ -4220,7 +4220,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +         * context bind. PumpEvents remains a low-cost observer, while a
 +         * render thread that alternates pbuffer/window surfaces cannot miss a
 +         * publication just because it did not pump on that iteration. */
-+        if (!OPENHARMONY_AMCL_PreparePresentedWindow(
++        if (!OPENHARMONY_CMCL_PreparePresentedWindow(
 +                _this, window, context, false)) {
 +            ((SDL_VideoData *)_this->internal)->makecurrent_fail++;
 +            SDL_Window *live_window = SDL_GetWindowFromID(window_id);
@@ -4244,7 +4244,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +        data = window->internal;
 +    }
 +    if (!data || data->surface_state != OPENHARMONY_SURFACE_READY ||
-+        data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
++        data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
 +        return SDL_SetError("OpenHarmony: requested window surface is unavailable");
 +    }
 +    EGLint makecurrent_error = EGL_SUCCESS;
@@ -4257,7 +4257,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +                /* A host BufferQueue can retire between the generation peek and
 +                 * this bind.  Revalidate/rebuild once at the same boundary as
 +                 * swap, then retry the bind against the fresh surface. */
-+                if (OPENHARMONY_AMCL_PreparePresentedWindow(
++                if (OPENHARMONY_CMCL_PreparePresentedWindow(
 +                        _this, window, context, true)) {
 +                    window = SDL_GetWindowFromID(window_id);
 +                    if (window && window->internal) {
@@ -4341,7 +4341,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +        return EGL_NO_SURFACE;
 +    }
 +    if (window->internal->surface_state != OPENHARMONY_SURFACE_READY ||
-+        window->internal->amcl_surface_suspended) {
++        window->internal->cmcl_surface_suspended) {
 +        return EGL_NO_SURFACE;
 +    }
 +    return (SDL_EGLSurface)window->internal->egl_surface;
@@ -4371,7 +4371,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +    }
 +    SDL_WindowData *data = window->internal;
 +    if (data->surface_state != OPENHARMONY_SURFACE_READY ||
-+        data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
++        data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
 +        SDL_SetError("OpenHarmony: cannot create a context for an unavailable window surface");
 +        return NULL;
 +    }
@@ -4432,9 +4432,9 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +            data->owner_thread = 0;
 +            data->is_current = false;
 +        }
-+        if (data->amcl_resume_context == context) {
-+            data->amcl_resume_context = NULL;
-+            data->amcl_resume_thread = 0;
++        if (data->cmcl_resume_context == context) {
++            data->cmcl_resume_context = NULL;
++            data->cmcl_resume_thread = 0;
 +            if (data->surface_state == OPENHARMONY_SURFACE_RECREATE_PENDING) {
 +                data->surface_state = OPENHARMONY_SURFACE_LOST;
 +            }
@@ -4456,7 +4456,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +        return SDL_SetError("OpenHarmony: cannot swap an uninitialized window");
 +    }
 +    const SDL_WindowID window_id = window->id;
-+    OPENHARMONY_AMCL_UpdatePresentedForeground();
++    OPENHARMONY_CMCL_UpdatePresentedForeground();
 +    window = SDL_GetWindowFromID(window_id);
 +    if (!window || !window->internal) {
 +        return SDL_SetError("OpenHarmony: window was destroyed during lifecycle update");
@@ -4486,7 +4486,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +            }
 +        }
 +        if (!data || data->surface_state != OPENHARMONY_SURFACE_READY ||
-+            data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
++            data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
 +            ((SDL_VideoData *)_this->internal)->swap_fail++;
 +            return SDL_SetError("OpenHarmony: auxiliary pbuffer surface is unavailable");
 +        }
@@ -4514,12 +4514,12 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 -    // OHNativeWindow is retired: such a swap reports an error at best and can
 -    // block on an abandoned buffer queue at worst. Never set for standalone
 -    // SDL windows, so this is dead code outside the host-injected case.
--    if (window->internal->amcl_surface_suspended) {
+-    if (window->internal->cmcl_surface_suspended) {
 -        return SDL_SetError("OpenHarmony: host surface is suspended; waiting for the host to publish a new one");
 +    // OHNativeWindow is retired. Sync first so a newly published lease can
 +    // recover a previously suspended window at this same present boundary.
 +    SDL_GLContext context = SDL_GL_GetCurrentContext();
-+    if (!OPENHARMONY_AMCL_PreparePresentedWindow(
++    if (!OPENHARMONY_CMCL_PreparePresentedWindow(
 +            _this, window, context, false)) {
 +        ((SDL_VideoData *)_this->internal)->swap_fail++;
 +        if (OPENHARMONY_GLES_IsRecoveryDeferred(
@@ -4541,7 +4541,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +    data = window->internal;
 +    if (!data || data->role != OPENHARMONY_WINDOW_PRESENTED ||
 +        data->surface_state != OPENHARMONY_SURFACE_READY ||
-+        data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
++        data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
 +        return SDL_SetError("OpenHarmony: presented surface is unavailable");
 +    }
 +    EGLint swap_error = EGL_SUCCESS;
@@ -4551,7 +4551,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +                    swap_error == EGL_BAD_NATIVE_WINDOW)) {
 +        /* A BufferQueue can fail before the host publishes a new generation.
 +         * Force one full broker revalidation/rebuild and retry exactly once. */
-+        if (OPENHARMONY_AMCL_PreparePresentedWindow(
++        if (OPENHARMONY_CMCL_PreparePresentedWindow(
 +                _this, window, context, true)) {
 +            window = SDL_GetWindowFromID(window_id);
 +            if (!window || !window->internal) {
@@ -4572,10 +4572,10 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +    }
 +    data = window->internal;
      if (result) {
--        OPENHARMONY_AMCL_NotifyFramePresented();
+-        OPENHARMONY_CMCL_NotifyFramePresented();
 +        videodata->swap_ok++;
 +        if (data->role == OPENHARMONY_WINDOW_PRESENTED) {
-+            OPENHARMONY_AMCL_NotifyFramePresented();
++            OPENHARMONY_CMCL_NotifyFramePresented();
 +            videodata->presented_notify++;
 +            videodata->presented_swap_success++;
 +        }
@@ -4584,7 +4584,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +        SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 +                     "OPENHARMONY_WINDOW schema=1 event=swap_fail role=presented id=%u config_id=%d generation=%" SDL_PRIu64 " egl_error=0x%x",
 +                     (unsigned int)window->id, data->egl_config_id,
-+                     data->amcl_generation, (unsigned int)swap_error);
++                     data->cmcl_generation, (unsigned int)swap_error);
 +        /* CONTEXT_LOST is immediately fatal; BAD_SURFACE/BAD_NATIVE_WINDOW
 +         * reached this block only after their single forced rebuild retry.
 +         * Every other final failure is fatal as well. */
@@ -4702,7 +4702,7 @@ index 22040db2f6950e1466032e3e392ed88513971367..264ef236b386668837d29599d0015b6a
 +            videodata->auxiliary_present_notify == 0 &&
 +            videodata->steady_full_acquire == 0;
 +        if (!counters_balanced) {
-+            SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
++            SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
 +            SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 +                         "OPENHARMONY_WINDOW schema=1 event=unbalanced_unload presented=%p aux=%u lease=%" SDL_PRIu64 "/%" SDL_PRIu64,
 +                         (void *)videodata->presented_window,
@@ -4824,19 +4824,19 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
  static OH_NativeXComponent *native_xcomponent = NULL;
 @@ -74,15 +72,10 @@ static void *native_window = NULL;
   *
-  * AMCL is the other way round: the XComponent belongs to the host (libraryname
+  * CMCL is the other way round: the XComponent belongs to the host (libraryname
   * 'entry'), and libSDL3 is merely dlopen()ed as a rendering library. That callback
 - * therefore never fires, both pointers stay NULL, and OPENHARMONY_CreateWindow()
 - * fails at its "Don't have Native XComponent or Native Window" check.
 - *
-- * The host already publishes what we need. AMCL's platform/xcomponent.cpp exports
+- * The host already publishes what we need. CMCL's platform/xcomponent.cpp exports
 - * the native window pointer and its size as environment variables from its own
 - * OnSurfaceCreated, because environment variables are visible across every .so and
 - * are not affected by OHOS linker namespace isolation. glfw_compat.cpp and
 - * glfw_vulkan.cpp already consume them the same way, so adopting them here needs
 - * no host-side change at all.
 + * therefore never fires in SDL, so the host-owned path must obtain its drawable
-+ * through the versioned lease broker in SDL_openharmonyamcl.c. This file keeps
++ * through the versioned lease broker in SDL_openharmonycmcl.c. This file keeps
 + * only the host's published dimensions as a non-owning display-size hint; it
 + * never exports or adopts the host's raw NativeWindow pointer.
   *
@@ -4876,7 +4876,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
      int w = 0;
      int h = 0;
 
--    const char *ptrstr = SDL_getenv_unsafe("AMCL_NATIVE_WINDOW");
+-    const char *ptrstr = SDL_getenv_unsafe("CMCL_NATIVE_WINDOW");
 -    if (ptrstr && (*ptrstr != '\0')) {
 -        char *endp = NULL;
 -        const unsigned long long raw = SDL_strtoull(ptrstr, &endp, 10);
@@ -4884,8 +4884,8 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 -        if ((raw != 0) && (!endp || (*endp == '\0'))) {
 -            // The host publishes the pointer and the two dimensions as three separate
 -            // variables, so a torn state is observable. Only commit once all three agree.
--            const char *wstr = SDL_getenv_unsafe("AMCL_WINDOW_WIDTH");
--            const char *hstr = SDL_getenv_unsafe("AMCL_WINDOW_HEIGHT");
+-            const char *wstr = SDL_getenv_unsafe("CMCL_WINDOW_WIDTH");
+-            const char *hstr = SDL_getenv_unsafe("CMCL_WINDOW_HEIGHT");
 -            const int hw = wstr ? SDL_atoi(wstr) : 0;
 -            const int hh = hstr ? SDL_atoi(hstr) : 0;
 -            if ((hw > 0) && (hh > 0)) {
@@ -4906,8 +4906,8 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 +     * host pointer. Read them as one best-effort pair for VideoInit's display
 +     * fallback, and let the presented lease acquire provide the authoritative
 +     * size before an EGL window surface is created. */
-+    const char *wstr = SDL_getenv_unsafe("AMCL_WINDOW_WIDTH");
-+    const char *hstr = SDL_getenv_unsafe("AMCL_WINDOW_HEIGHT");
++    const char *wstr = SDL_getenv_unsafe("CMCL_WINDOW_WIDTH");
++    const char *hstr = SDL_getenv_unsafe("CMCL_WINDOW_HEIGHT");
 +    const int hw = wstr ? SDL_atoi(wstr) : 0;
 +    const int hh = hstr ? SDL_atoi(hstr) : 0;
 +    if ((hw > 0) && (hh > 0)) {
@@ -4973,7 +4973,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 +         * a concurrent render boundary from observing READY with a retired
 +         * native window during that interval. */
 +        presented->internal->surface_state = OPENHARMONY_SURFACE_LOST;
-+        presented->internal->amcl_surface_suspended = true;
++        presented->internal->cmcl_surface_suspended = true;
 +        presented->internal->native_window = NULL;
 +        presented->internal->surface_width = 0;
 +        presented->internal->surface_height = 0;
@@ -4999,7 +4999,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 +    /* A callback-owned surface is no longer an input target once the producer
 +     * is gone; this also releases any held SDL key/button state before the next
 +     * XComponent generation is published. */
-+    OPENHARMONY_AMCL_SetPresentedActive(false);
++    OPENHARMONY_CMCL_SetPresentedActive(false);
 +    presented = presented_id ? SDL_GetWindowFromID(presented_id) : NULL;
 +    if (presented && !presented->is_destroying && presented->internal &&
 +        presented->internal->native_xcomponent == component) {
@@ -5042,7 +5042,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 +    }
 +    presented->internal->surface_width = (int)native_w;
 +    presented->internal->surface_height = (int)native_h;
-+    OPENHARMONY_AMCL_RefreshPresentedGeometry((int)native_w,
++    OPENHARMONY_CMCL_RefreshPresentedGeometry((int)native_w,
 +                                              (int)native_h);
 +    presented = presented_id ? SDL_GetWindowFromID(presented_id) : NULL;
 +    if (!presented || presented->is_destroying || !presented->internal ||
@@ -5098,7 +5098,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 +        presented->internal->native_xcomponent == component) {
 +        if (presented->internal->native_window == window &&
 +            presented->internal->surface_state == OPENHARMONY_SURFACE_READY &&
-+            !presented->internal->amcl_surface_suspended) {
++            !presented->internal->cmcl_surface_suspended) {
 +            /* Duplicate create for the same live pair is a geometry refresh,
 +             * not a surface-loss edge. */
 +            SDL_OpenHarmonyVideoSurfaceChanged(component, window);
@@ -5108,7 +5108,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 +        presented->internal->surface_width = (int)native_w;
 +        presented->internal->surface_height = (int)native_h;
 +        presented->internal->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-+        presented->internal->amcl_surface_suspended = true;
++        presented->internal->cmcl_surface_suspended = true;
 +        SDL_SetPointerProperty(SDL_GetWindowProperties(presented),
 +                               SDL_PROP_WINDOW_OPENHARMONY_WINDOW_POINTER,
 +                               window);
@@ -5140,7 +5140,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 @@ -225,7 +357,7 @@ bool OPENHARMONY_VideoInit(SDL_VideoDevice *_this)
       * which shows up as a constant-factor input offset. The physical size stays
       * as the fallback whenever no host surface is published; the live sync in
-      * SDL_openharmonyamcl.c keeps the mode following later host publications. */
+      * SDL_openharmonycmcl.c keeps the mode following later host publications. */
 -    OPENHARMONY_SyncHostNativeWindow();
 +    OPENHARMONY_SyncHostInjectedSize();
      if ((injected_window_w > 0) && (injected_window_h > 0)) {
@@ -5149,7 +5149,7 @@ index 5a99fc21d8c7c373494dd9b83202d807b7487822..b0ae4be1910ee2d097429a69d858396b
 @@ -294,6 +426,13 @@ void OPENHARMONY_VideoQuit(SDL_VideoDevice *_this)
  #endif
 
-     OPENHARMONY_AMCL_QuitMouse();
+     OPENHARMONY_CMCL_QuitMouse();
 +    /* VideoQuit is the ownership boundary for SDL's callback globals.  A
 +     * host may omit a final OnSurfaceDestroyed notification during process
 +     * teardown; do not carry that stale XComponent into the next SDL_Init. */
@@ -5198,10 +5198,10 @@ index c42ed26273feab786660599db6314f79d3413675..a479746a5ef69d96063b9cebca51dfd5
 +/* Native-window publication states are part of the small host/SDL lease
 + * protocol.  Keep the values in a header shared by every OpenHarmony video
 + * translation unit so window creation and the broker reader cannot drift. */
-+#define AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED 0u
-+#define AMCL_NATIVE_WINDOW_PUBLICATION_READY       1u
-+#define AMCL_NATIVE_WINDOW_PUBLICATION_SUSPENDED   2u
-+#define AMCL_NATIVE_WINDOW_PUBLICATION_CLEARED     3u
++#define CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED 0u
++#define CMCL_NATIVE_WINDOW_PUBLICATION_READY       1u
++#define CMCL_NATIVE_WINDOW_PUBLICATION_SUSPENDED   2u
++#define CMCL_NATIVE_WINDOW_PUBLICATION_CLEARED     3u
 +
  // these are fired from XComponent callbacks registered in src/core/openharmony/SDL_openharmony.c
  extern void SDL_OpenHarmonyVideoSurfaceDestroyed(void *component, void *window);
@@ -5313,7 +5313,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +++ b/src/video/openharmony/SDL_openharmonywindow.c
 @@ -39,167 +39,400 @@
  #include "SDL_openharmonyopengl.h"
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
 
 +#include <limits.h>
 
@@ -5376,7 +5376,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +    }
 +    /* The backend is also used by ordinary SDL applications.  An unset or
 +     * misspelled mode must never silently opt those callers into a second
-+     * surface model; AMCL writes the explicit pbuffer marker before SDL starts. */
++     * surface model; CMCL writes the explicit pbuffer marker before SDL starts. */
 +    static bool warned;
 +    if (!warned) {
 +        warned = true;
@@ -5641,7 +5641,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 -    // so the per-pump generation check starts from "current" instead of
 -    // treating the first snapshot it sees as a change. No-op when SDL owns
 -    // the XComponent.
--    OPENHARMONY_AMCL_NoteWindowAdopted(data);
+-    OPENHARMONY_CMCL_NoteWindowAdopted(data);
 -
 -    /* Do not create EGLSurface for Vulkan window since it will then make the window
 -       incompatible with vkCreateAndroidSurfaceKHR */
@@ -5667,7 +5667,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +        /* The host-owned path takes a reference while the EGL surface is
 +         * alive. The broker is the sole versioned cross-linker-namespace ABI;
 +         * a missing or invalid descriptor is a hard creation failure. */
-+        if (!OPENHARMONY_AMCL_AcquireNativeWindowLease(data, &win_w, &win_h,
++        if (!OPENHARMONY_CMCL_AcquireNativeWindowLease(data, &win_w, &win_h,
 +                                                       &generation)) {
 +            SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 +                         "OPENHARMONY_WINDOW schema=1 event=create_fail role=presented flags=0x%.8x broker=unavailable generation=0 size=0x0",
@@ -5678,14 +5678,14 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +    }
 +
 +    if (!data->native_window || win_w <= 0 || win_h <= 0) {
-+        OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
++        OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
 +        SDL_free(data);
 +        return SDL_SetError("Native Window has no usable size (%dx%d)", win_w, win_h);
 +    }
 +
 +    data->surface_width = win_w;
 +    data->surface_height = win_h;
-+    data->amcl_generation = generation;
++    data->cmcl_generation = generation;
 +    window->x = 0;
 +    window->y = 0;
 +    /* Do not create an EGL surface for a Vulkan window: the native window is
@@ -5699,7 +5699,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 -        OPENHARMONY_GLES_EnsureUsableProfile(_this);
 -        data->egl_surface = SDL_EGL_CreateSurface(_this, window, (NativeWindowType)data->native_window);
 +        if (!OPENHARMONY_GLES_EnsureWindowConfig(_this, false)) {
-+            OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
++            OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
 +            OPENHARMONY_GLES_ResetPolicyIfUnused(_this);
 +            SDL_free(data);
 +            return false;
@@ -5715,7 +5715,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +                         (unsigned int)window->id,
 +                         videodata->pinned_egl_config_id,
 +                         generation, (unsigned int)egl_error);
-+            OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
++            OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
 +            OPENHARMONY_GLES_ResetPolicyIfUnused(_this);
              SDL_free(data);
 -            result = false;
@@ -5734,21 +5734,21 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +     * covers Vulkan windows (which have no EGL surface here): their VkSurface
 +     * creator must receive a lease tied to the current host publication. */
 +    Uint64 published_generation = 0;
-+    unsigned int published_state = AMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
++    unsigned int published_state = CMCL_NATIVE_WINDOW_PUBLICATION_UNPUBLISHED;
 +    const bool stable_publication =
 +        !data->native_window_lease_broker ||
-+        OPENHARMONY_AMCL_ReadStableNativeWindowPublication(
++        OPENHARMONY_CMCL_ReadStableNativeWindowPublication(
 +            &published_generation, &published_state);
 +    if (data->native_window_lease_broker &&
 +        (!stable_publication || published_generation != generation ||
-+         published_state != AMCL_NATIVE_WINDOW_PUBLICATION_READY)) {
++         published_state != CMCL_NATIVE_WINDOW_PUBLICATION_READY)) {
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +        if (data->egl_surface != EGL_NO_SURFACE) {
 +            SDL_EGL_DestroySurface(_this, data->egl_surface);
 +            data->egl_surface = EGL_NO_SURFACE;
 +        }
 +#endif
-+        OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
++        OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +        if (window->flags & SDL_WINDOW_OPENGL) {
 +            OPENHARMONY_GLES_ResetPolicyIfUnused(_this);
@@ -5777,7 +5777,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +    OPENHARMONY_SetWindowPointers(window, data);
 +    SDL_LogInfo(SDL_LOG_CATEGORY_VIDEO,
 +                "OPENHARMONY_WINDOW schema=1 event=create role=presented id=%u generation=%" SDL_PRIu64 " size=%dx%d config_id=%d",
-+                (unsigned int)window->id, data->amcl_generation,
++                (unsigned int)window->id, data->cmcl_generation,
 +                data->surface_width, data->surface_height,
 +                data->egl_config_id);
 +    /* Do not dispatch a resize watcher from inside CreateSDLWindow: SDL core
@@ -5792,7 +5792,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +    window->windowed.h = win_h;
 +    window->floating.w = win_w;
 +    window->floating.h = win_h;
-+    OPENHARMONY_AMCL_RefreshPresentedGeometry(win_w, win_h);
++    OPENHARMONY_CMCL_RefreshPresentedGeometry(win_w, win_h);
 +    return true;
  }
 
@@ -6068,7 +6068,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +    if (data->role == OPENHARMONY_WINDOW_PRESENTED) {
 +        bool surface_ready =
 +            data->surface_state == OPENHARMONY_SURFACE_READY &&
-+            !data->amcl_surface_suspended;
++            !data->cmcl_surface_suspended;
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +        surface_ready = surface_ready &&
 +            ((window->flags & SDL_WINDOW_OPENGL) == 0 ||
@@ -6094,7 +6094,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +                }
 +            }
 +        } else {
-+            OPENHARMONY_AMCL_UpdatePresentedForeground();
++            OPENHARMONY_CMCL_UpdatePresentedForeground();
 +            window = SDL_GetWindowFromID(window_id);
 +            if (!window || !window->internal) {
 +                return;
@@ -6102,7 +6102,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +            data = window->internal;
 +            bool live_surface_ready =
 +                data->surface_state == OPENHARMONY_SURFACE_READY &&
-+                !data->amcl_surface_suspended;
++                !data->cmcl_surface_suspended;
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +            live_surface_ready = live_surface_ready &&
 +                ((window->flags & SDL_WINDOW_OPENGL) == 0 ||
@@ -6111,7 +6111,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +            live_surface_ready = live_surface_ready &&
 +                ((window->flags & SDL_WINDOW_OPENGL) == 0);
 +#endif
-+            if (live_surface_ready && OPENHARMONY_AMCL_IsPresentedActive()) {
++            if (live_surface_ready && OPENHARMONY_CMCL_IsPresentedActive()) {
 +                SDL_SetMouseFocus(window);
 +                window = SDL_GetWindowFromID(window_id);
 +                if (!window || !window->internal) {
@@ -6151,7 +6151,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +        if (SDL_GetKeyboardFocus() == window) {
 +            SDL_SetKeyboardFocus(NULL);
 +        }
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +    }
 +}
 +
@@ -6215,7 +6215,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +    SDL_VideoData *videodata = _this ? (SDL_VideoData *)_this->internal : NULL;
 +    const OPENHARMONY_WindowRole role = data->role;
 +    const SDL_WindowID window_id = window->id;
-+    const Uint64 generation = data->amcl_generation;
++    const Uint64 generation = data->cmcl_generation;
 +    data->surface_state = OPENHARMONY_SURFACE_DESTROYING;
 
 -        if (window->internal) {
@@ -6225,7 +6225,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +        /* Destroying a surface current on another thread is undefined. The
 +         * backend refuses the teardown and requests a process restart; leaking
 +         * this small object until exit is safer than UAF in EGL/BufferQueue. */
-+        SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
++        SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
 +        if (videodata) {
 +            videodata->renderer_fatal = true;
 +        }
@@ -6236,7 +6236,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +         * this window.  Clearing the slot first would make the teardown
 +         * helper lose the live WindowID and leave held buttons latched. */
 +        if (role == OPENHARMONY_WINDOW_PRESENTED) {
-+            OPENHARMONY_AMCL_SetPresentedActive(false);
++            OPENHARMONY_CMCL_SetPresentedActive(false);
 +        }
 +        window = SDL_GetWindowFromID(window_id);
 +        if (!window || !window->internal) {
@@ -6274,7 +6274,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +            if (videodata) {
 +                videodata->renderer_fatal = true;
 +            }
-+            SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
++            SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
 +            SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 +                         "OPENHARMONY_WINDOW schema=1 event=destroy_unbind_fail id=%u error=%s",
 +                         (unsigned int)window->id, SDL_GetError());
@@ -6285,7 +6285,7 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 +            if (role == OPENHARMONY_WINDOW_PRESENTED) {
 +                const bool was_presented_slot =
 +                    videodata && videodata->presented_window == window;
-+                OPENHARMONY_AMCL_SetPresentedActive(false);
++                OPENHARMONY_CMCL_SetPresentedActive(false);
 +                if (videodata && was_presented_slot &&
 +                    videodata->presented_window == window) {
 +                    videodata->presented_window = NULL;
@@ -6307,12 +6307,12 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 -            // Balance the OH_NativeWindow reference the recovery path may
 -            // hold on a mid-flight-adopted window. No-op for create-adopted
 -            // windows, which are kept alive by the host's own publication.
--            OPENHARMONY_AMCL_ReleaseWindowRef(data);
+-            OPENHARMONY_CMCL_ReleaseWindowRef(data);
 +    /* Stop external consumers before retiring any surface or lease. */
 +    if (role == OPENHARMONY_WINDOW_PRESENTED) {
 +        const bool was_presented_slot =
 +            videodata && videodata->presented_window == window;
-+        OPENHARMONY_AMCL_SetPresentedActive(false);
++        OPENHARMONY_CMCL_SetPresentedActive(false);
 +        window = SDL_GetWindowFromID(window_id);
 +        if (!window || !window->internal) {
 +            /* The release path may have synchronously destroyed this window;
@@ -6336,9 +6336,9 @@ index c57421e2a8c4cb398d4923c7905bbb7918a1d9a8..5755b8ebe5dd188d15884897fac33013
 
 -            SDL_free(window->internal);
 -            window->internal = NULL;
-+    OPENHARMONY_AMCL_ReleasePendingNativeWindowLease(data);
++    OPENHARMONY_CMCL_ReleasePendingNativeWindowLease(data);
 +    if (role == OPENHARMONY_WINDOW_PRESENTED) {
-+        OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
++        OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
 +        if (videodata) {
 +            videodata->presented_destroy++;
 +        }
@@ -6438,33 +6438,33 @@ index 1119816fe9ee3d93f51d3df9a06066e681319aba..781a3c292a2c2c24a751eb159fd35628
 @@ -51,18 +99,24 @@ struct SDL_WindowData
      void *native_window;
 
-     // --- AMCL host-injected window lifecycle (see SDL_openharmonyamcl.c) ---
--    // Which host surface publication (AMCL_NATIVE_WINDOW_SNAPSHOT generation)
+     // --- CMCL host-injected window lifecycle (see SDL_openharmonycmcl.c) ---
+-    // Which host surface publication (CMCL_NATIVE_WINDOW_SNAPSHOT generation)
 -    // this window has fully adopted; 0 until the first parseable snapshot.
 -    // Compared against the live snapshot once per event pump.
 +    // Which broker publication generation this window has fully adopted; 0
 +    // until the first valid broker snapshot is committed.
 +    // Compared against the broker's lock-free peek once per event pump.
-     Uint64 amcl_generation;
+     Uint64 cmcl_generation;
      // Set while the host has no usable surface (or a rebuild is incomplete):
      // swaps fail fast instead of touching a retired buffer queue.
-     bool amcl_surface_suspended;
+     bool cmcl_surface_suspended;
 -    // The recovery path pinned native_window with
 -    // OH_NativeWindow_NativeObjectReference. Windows adopted at creation are
 -    // *not* pinned, so the release side must consult this flag rather than
 -    // unbalance a reference count it does not own.
--    bool amcl_holds_window_ref;
+-    bool cmcl_holds_window_ref;
 +    /* Opaque ABI-v2 broker token. It is owned only by the presented role. */
 +    const void *native_window_lease_broker;
 +    bool native_window_lease_owned;
 +    Uint64 native_window_lease_generation;
-+    void *amcl_pending_native_window;
-+    const void *amcl_pending_lease_broker;
-+    bool amcl_pending_lease_owned;
-+    Uint64 amcl_pending_generation;
-+    int amcl_pending_width;
-+    int amcl_pending_height;
-+    bool amcl_recovery_in_progress;
++    void *cmcl_pending_native_window;
++    const void *cmcl_pending_lease_broker;
++    bool cmcl_pending_lease_owned;
++    Uint64 cmcl_pending_generation;
++    int cmcl_pending_width;
++    int cmcl_pending_height;
++    bool cmcl_recovery_in_progress;
      // A surface rebuild was interrupted after this thread already unbound its
      // GL context; lets the same thread resume the rebuild on the next pump.
-     SDL_GLContext amcl_resume_context;
+     SDL_GLContext cmcl_resume_context;

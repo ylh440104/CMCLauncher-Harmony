@@ -3,9 +3,9 @@
 #include "graphics_runtime_abi.h"
 // 纯选择测试只替换宿主描述符发布边界；描述符解析本身由双ELF+真实SDL头测试覆盖。
 static bool runtimeRequired=false;
-static AmclGraphicsRuntimeV1 runtime{};
-bool AMCL_GraphicsRuntimeRequired(){return runtimeRequired;}
-const AmclGraphicsRuntimeV1* AMCL_GraphicsRuntime(){return runtimeRequired?&runtime:nullptr;}
+static CmclGraphicsRuntimeV1 runtime{};
+bool CMCL_GraphicsRuntimeRequired(){return runtimeRequired;}
+const CmclGraphicsRuntimeV1* CMCL_GraphicsRuntime(){return runtimeRequired?&runtime:nullptr;}
 using EGLConfig=void*; using EGLint=int; using EGLenum=unsigned;
 enum { SDL_GL_CONTEXT_PROFILE_ES=4, SDL_GL_CONTEXT_PROFILE_CORE=1,
        SDL_LOG_CATEGORY_VIDEO=1, OPENHARMONY_EGL_POLICY_HYBRID_PINNED=1 };

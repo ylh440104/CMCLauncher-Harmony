@@ -1,9 +1,9 @@
 /** 宿主C消费者借生产C++ bridge的链接适配；不维护队列、source或consumer状态。 */
 #include <cstdint>
-#include "input/amcl_input_api.h"
+#include "input/cmcl_input_api.h"
 /** host桥保留测试路由回调名，但结果直接读真Core冻结能力，不伪造typed ready。 */
-extern "C" int amclBackendInputHostStubTypedRouteActive(){
-    const auto* api=amclInputGetHostApiV1();return api&&(api->capabilityBits&AMCL_INPUT_CAP_GLFW_TYPED_PHYSICAL_ROUTE)?1:0;
+extern "C" int cmclBackendInputHostStubTypedRouteActive(){
+    const auto* api=cmclInputGetHostApiV1();return api&&(api->capabilityBits&CMCL_INPUT_CAP_GLFW_TYPED_PHYSICAL_ROUTE)?1:0;
 }
 void inputBridge_sdlSetActive(int);
 int inputBridge_sdlNextEvent(int*,int*,int*,int*,int*);

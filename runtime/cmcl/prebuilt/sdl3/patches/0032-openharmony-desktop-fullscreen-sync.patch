@@ -161,14 +161,14 @@ index 824fdbf..89f0377 100644
              _this->displays[i]->fullscreen_window = NULL;
          }
      }
-diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL_amcldesktop.c
+diff --git a/src/video/openharmony/SDL_cmcldesktop.c b/src/video/openharmony/SDL_cmcldesktop.c
 index 0109fc0..6d14e49 100644
---- a/src/video/openharmony/SDL_amcldesktop.c
-+++ b/src/video/openharmony/SDL_amcldesktop.c
+--- a/src/video/openharmony/SDL_cmcldesktop.c
++++ b/src/video/openharmony/SDL_cmcldesktop.c
 @@ -16,15 +16,26 @@
  struct SDL_DisplayData { Sint64 native_id; };
- static SDL_DisplayID displays[AMCL_DESKTOP_MAX_DISPLAYS];
- static Sint64 native_displays[AMCL_DESKTOP_MAX_DISPLAYS];
+ static SDL_DisplayID displays[CMCL_DESKTOP_MAX_DISPLAYS];
+ static Sint64 native_displays[CMCL_DESKTOP_MAX_DISPLAYS];
 -static Uint64 fullscreen_sequence;
 +static struct {
 +    Uint64 sequence;
@@ -190,12 +190,12 @@ index 0109fc0..6d14e49 100644
  static Uint64 last_event_epoch;
 -static int fullscreen_status;
  static bool close_notified;
--static const AmclDesktopHostV1 *DesktopHost(void)
+-static const CmclDesktopHostV1 *DesktopHost(void)
 +bool OPENHARMONY_IsDesktopDevice(void)
  {
-     /* 现有amclDesktopHostResolve只允许2in1；先判断同一固定设备资格，
+     /* 现有cmclDesktopHostResolve只允许2in1；先判断同一固定设备资格，
         避免phone/tablet的每次Pump加载本不可能提供桌面服务的GLFW。
-@@ -37,7 +48,12 @@ static const AmclDesktopHostV1 *DesktopHost(void)
+@@ -37,7 +48,12 @@ static const CmclDesktopHostV1 *DesktopHost(void)
          kind = (type && SDL_strcmp(type, "2in1") == 0) ? 1 : 2;
          SDL_SetAtomicInt(&device_kind, kind);
      }
@@ -203,34 +203,34 @@ index 0109fc0..6d14e49 100644
 +    return kind == 1;
 +}
 +
-+static const AmclDesktopHostV1 *DesktopHost(void)
++static const CmclDesktopHostV1 *DesktopHost(void)
 +{
 +    if (!OPENHARMONY_IsDesktopDevice()) return NULL;
-     typedef const AmclDesktopHostV1 *(*Resolve)(void);
+     typedef const CmclDesktopHostV1 *(*Resolve)(void);
      static SDL_SharedObject *module;
      static Resolve resolve;
 @@ -68,14 +84,165 @@ int OPENHARMONY_DesktopCommand(SDL_Window *window, int kind, int a, int b, int c
-         visibility_shown = kind == AMCL_DESKTOP_SHOW;
+         visibility_shown = kind == CMCL_DESKTOP_SHOW;
      }
      if (!sequence) { SDL_SetError("Desktop window command rejected (kind=%d)",kind); return -1; }
--    if (kind == AMCL_DESKTOP_FULLSCREEN) { fullscreen_sequence=sequence; fullscreen_status=a?1:0; }
+-    if (kind == CMCL_DESKTOP_FULLSCREEN) { fullscreen_sequence=sequence; fullscreen_status=a?1:0; }
      return 1;
  }
 -int OPENHARMONY_DesktopFullscreen(SDL_Window *window, SDL_VideoDisplay *display, bool enabled)
-+static bool FullscreenMatches(const AmclDesktopSnapshot *facts, bool enabled, Sint64 display)
++static bool FullscreenMatches(const CmclDesktopSnapshot *facts, bool enabled, Sint64 display)
  {
 -    const int id=display && display->internal ? (int)display->internal->native_id : -1;
--    return OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_FULLSCREEN,enabled,id,0,0,NULL);
+-    return OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_FULLSCREEN,enabled,id,0,0,NULL);
 +    return (facts->status == 1) == enabled && (!enabled || display < 0 || facts->displayId == display);
  }
 +
-+static bool FullscreenRequestBelongsTo(SDL_WindowID window, const AmclDesktopSnapshot *facts)
++static bool FullscreenRequestBelongsTo(SDL_WindowID window, const CmclDesktopSnapshot *facts)
 +{
 +    return facts->active && fullscreen_request.window == window &&
 +           fullscreen_request.generation == facts->generation && fullscreen_request.host_window == facts->windowId;
 +}
 +
-+static void ObserveFullscreenCompletion(SDL_Window *window, const AmclDesktopSnapshot *facts)
++static void ObserveFullscreenCompletion(SDL_Window *window, const CmclDesktopSnapshot *facts)
 +{
 +    SDL_WindowData *data = window->internal;
 +    if (data->desktop_fullscreen_host_generation != facts->generation ||
@@ -257,12 +257,12 @@ index 0109fc0..6d14e49 100644
 +    }
 +}
 +
-+static void RestoreConfirmedFullscreenMode(SDL_Window *window, const AmclDesktopSnapshot *facts)
++static void RestoreConfirmedFullscreenMode(SDL_Window *window, const CmclDesktopSnapshot *facts)
 +{
 +    /* 公共显示查询必须看到宿主仍在使用的屏和模式。SDL 的 requested mode 留给下一次显式请求。 */
 +    const SDL_DisplayMode *mode = &window->internal->desktop_confirmed_fullscreen_mode;
 +    if (facts->status == 1 && mode->displayID) {
-+        for (int i = 0; i < AMCL_DESKTOP_MAX_DISPLAYS; ++i) {
++        for (int i = 0; i < CMCL_DESKTOP_MAX_DISPLAYS; ++i) {
 +            if (displays[i] == mode->displayID && native_displays[i] == facts->displayId) {
 +                window->current_fullscreen_mode = *mode;
 +                window->fullscreen_exclusive = true;
@@ -281,7 +281,7 @@ index 0109fc0..6d14e49 100644
 +    }
 +}
 +
-+static bool ReconcileFullscreen(SDL_Window *window, const AmclDesktopSnapshot *facts);
++static bool ReconcileFullscreen(SDL_Window *window, const CmclDesktopSnapshot *facts);
 +
 +bool OPENHARMONY_DesktopFullscreen(SDL_Window *window, SDL_VideoDisplay *display,
 +                                  SDL_FullscreenOp operation, SDL_FullscreenResult *result)
@@ -291,8 +291,8 @@ index 0109fc0..6d14e49 100644
 +    }
 +    /* 桌面桥拥有实际窗口状态。拒绝目标屏或提交失败时，不让 SDL 再发一次相反的 LEAVE。 */
 +    *result = SDL_FULLSCREEN_FAILED;
-+    const AmclDesktopHostV1 *api = DesktopHost();
-+    AmclDesktopSnapshot facts;
++    const CmclDesktopHostV1 *api = DesktopHost();
++    CmclDesktopSnapshot facts;
 +    if (!api) {
 +        SDL_SetError("Desktop fullscreen requires the system window bridge");
 +        return true;
@@ -343,7 +343,7 @@ index 0109fc0..6d14e49 100644
 +        return true;
 +    }
 +
-+    const Uint64 sequence = api->submit(AMCL_DESKTOP_FULLSCREEN, enabled, (Sint32)display_id, 0, 0, NULL);
++    const Uint64 sequence = api->submit(CMCL_DESKTOP_FULLSCREEN, enabled, (Sint32)display_id, 0, 0, NULL);
 +    if (!sequence) {
 +        SDL_SetError("Desktop fullscreen command rejected");
 +        return true;
@@ -376,14 +376,14 @@ index 0109fc0..6d14e49 100644
 +    return buttons;
 +}
 +
- static SDL_DisplayMode DisplayMode(const AmclDesktopDisplay *info)
+ static SDL_DisplayMode DisplayMode(const CmclDesktopDisplay *info)
  {
      SDL_DisplayMode mode; SDL_zero(mode);
 @@ -164,12 +331,83 @@ static char *GetClipboard(SDL_VideoDevice *device)
      if(api->clipboardRead(text,4*1024*1024+1)<0){SDL_free(text);SDL_SetError("System clipboard read failed or permission denied");return NULL;}
      return text;
  }
-+static bool ReconcileFullscreen(SDL_Window *window, const AmclDesktopSnapshot *facts)
++static bool ReconcileFullscreen(SDL_Window *window, const CmclDesktopSnapshot *facts)
 +{
 +    ObserveFullscreenCompletion(window, facts);
 +    RestoreConfirmedFullscreenMode(window, facts);
@@ -393,7 +393,7 @@ index 0109fc0..6d14e49 100644
 +    const bool fullscreen = facts->status == 1;
 +    window->pending_flags = (window->pending_flags & ~SDL_WINDOW_FULLSCREEN) |
 +                            (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
-+    for (int i = 0; i < AMCL_DESKTOP_MAX_DISPLAYS; ++i) {
++    for (int i = 0; i < CMCL_DESKTOP_MAX_DISPLAYS; ++i) {
 +        SDL_VideoDisplay *display = displays[i] ? SDL_GetVideoDisplay(displays[i]) : NULL;
 +        if (!display) continue;
 +        if (fullscreen && native_displays[i] == facts->displayId) {
@@ -414,7 +414,7 @@ index 0109fc0..6d14e49 100644
 +    if (!fullscreen_request.sequence || fullscreen_request.window != window->id) {
 +        return true;
 +    }
-+    const AmclDesktopHostV1 *api = DesktopHost();
++    const CmclDesktopHostV1 *api = DesktopHost();
 +    if (!api) {
 +        SDL_zero(fullscreen_request);
 +        return SDL_SetError("Desktop fullscreen system window bridge disconnected");
@@ -423,7 +423,7 @@ index 0109fc0..6d14e49 100644
 +    const SDL_WindowID window_id = window->id;
 +    for (;;) {
 +        const Uint64 observed = api->eventEpoch();
-+        AmclDesktopSnapshot facts;
++        CmclDesktopSnapshot facts;
 +        api->snapshot(&facts);
 +        if (!FullscreenRequestBelongsTo(window_id, &facts)) {
 +            /* 旧宿主的确认不能借同一个 SDL 窗口继续有效。 */
@@ -453,7 +453,7 @@ index 0109fc0..6d14e49 100644
 +
  void OPENHARMONY_DesktopPump(SDL_VideoDevice *device)
  {
-     const AmclDesktopHostV1 *api=DesktopHost();if(!api)return;
+     const CmclDesktopHostV1 *api=DesktopHost();if(!api)return;
      last_event_epoch=api->eventEpoch();
      SyncDisplays(true);
 -    SDL_Window *window=OPENHARMONY_GetPresentedWindow(device);if(!window)return;
@@ -461,7 +461,7 @@ index 0109fc0..6d14e49 100644
 +    SDL_Window *window = OPENHARMONY_GetPresentedWindow(device);
 +    if (!window) return;
 +    const SDL_WindowID window_id = window->id;
-     AmclDesktopSnapshot f;api->snapshot(&f);
+     CmclDesktopSnapshot f;api->snapshot(&f);
      if(!f.active)return;
      if (visibility_pending && f.completed >= visibility_sequence) {
 @@ -178,50 +416,70 @@ void OPENHARMONY_DesktopPump(SDL_VideoDevice *device)
@@ -472,7 +472,7 @@ index 0109fc0..6d14e49 100644
                  window->internal->shown = shown;
                  SDL_SendWindowEvent(window, shown ? SDL_EVENT_WINDOW_SHOWN : SDL_EVENT_WINDOW_HIDDEN, 0, 0);
 +                if (!SDL_GetWindowFromID(visible_window)) return;
-                 OPENHARMONY_AMCL_UpdatePresentedForeground();
+                 OPENHARMONY_CMCL_UpdatePresentedForeground();
 -                window = OPENHARMONY_GetPresentedWindow(device);
 +                window = SDL_GetWindowFromID(visible_window);
                  if (!window) return;
@@ -482,8 +482,8 @@ index 0109fc0..6d14e49 100644
 -    char packet[65536]; const char *paths[32];
 -    for(int batch=0;batch<8;++batch){
 -        const int bytes=api->takeDrop(packet,sizeof(packet));if(bytes<=0)break;
--        const int count=amclDecodeDesktopDrop(packet,(size_t)bytes,paths,32);
--        if(count>0){for(int i=0;i<count;++i)SDL_SendDropFile(window,"AMCL",paths[i]);SDL_SendDropComplete(window);}
+-        const int count=cmclDecodeDesktopDrop(packet,(size_t)bytes,paths,32);
+-        if(count>0){for(int i=0;i<count;++i)SDL_SendDropFile(window,"CMCL",paths[i]);SDL_SendDropComplete(window);}
 -    }
 -    SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_MOVED,f.x,f.y);
 -    if(fullscreen_sequence && f.completed>=fullscreen_sequence){
@@ -495,7 +495,7 @@ index 0109fc0..6d14e49 100644
 -    if(!fullscreen_sequence) {
 -        window->pending_flags=(window->pending_flags & ~SDL_WINDOW_FULLSCREEN) | (f.status==1?SDL_WINDOW_FULLSCREEN:0);
 -        SDL_SendWindowEvent(window,f.status==1?SDL_EVENT_WINDOW_ENTER_FULLSCREEN:SDL_EVENT_WINDOW_LEAVE_FULLSCREEN,0,0);
--        for(int i=0;i<AMCL_DESKTOP_MAX_DISPLAYS;++i) {
+-        for(int i=0;i<CMCL_DESKTOP_MAX_DISPLAYS;++i) {
 -            SDL_VideoDisplay *display=displays[i]?SDL_GetVideoDisplay(displays[i]):NULL;
 -            if(!display)continue;
 -            if(f.status==1 && native_displays[i]==f.displayId)display->fullscreen_window=window;
@@ -506,10 +506,10 @@ index 0109fc0..6d14e49 100644
 +    for (int batch = 0; batch < 8; ++batch) {
 +        const int bytes = api->takeDrop(packet, sizeof(packet));
 +        if (bytes <= 0) break;
-+        const int count = amclDecodeDesktopDrop(packet, (size_t)bytes, paths, 32);
++        const int count = cmclDecodeDesktopDrop(packet, (size_t)bytes, paths, 32);
 +        if (count <= 0) continue;
 +        for (int i = 0; i < count; ++i) {
-+            SDL_SendDropFile(window, "AMCL", paths[i]);
++            SDL_SendDropFile(window, "CMCL", paths[i]);
 +            window = SDL_GetWindowFromID(window_id);
 +            if (!window) return;
 +        }
@@ -537,7 +537,7 @@ index 0109fc0..6d14e49 100644
 +    }
 +    window = SDL_GetWindowFromID(window_id);
 +    if (!window) return;
-+    for (int i = 0; i < AMCL_DESKTOP_MAX_DISPLAYS; ++i) {
++    for (int i = 0; i < CMCL_DESKTOP_MAX_DISPLAYS; ++i) {
 +        if (displays[i] && native_displays[i] == f.displayId) {
 +            SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_DISPLAY_CHANGED, (int)displays[i], 0);
 +            window = SDL_GetWindowFromID(window_id);
@@ -549,7 +549,7 @@ index 0109fc0..6d14e49 100644
 -    else if(f.status!=2 && f.status!=3 && (window->flags&SDL_WINDOW_MAXIMIZED))SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_RESTORED,0,0);
 -    if(f.status==3 && !(window->flags&SDL_WINDOW_MINIMIZED))SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_MINIMIZED,0,0);
 -    else if(f.status!=3 && (window->flags&SDL_WINDOW_MINIMIZED))SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_RESTORED,0,0);
--    for(int i=0;i<AMCL_DESKTOP_MAX_DISPLAYS;++i)if(displays[i] && native_displays[i]==f.displayId){
+-    for(int i=0;i<CMCL_DESKTOP_MAX_DISPLAYS;++i)if(displays[i] && native_displays[i]==f.displayId){
 -        SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_DISPLAY_CHANGED,(int)displays[i],0);break;
 +    if (f.closeRequested && !close_notified) {
 +        close_notified = true;
@@ -565,7 +565,7 @@ index 0109fc0..6d14e49 100644
 +    SDL_zeroa(displays);SDL_zeroa(native_displays);SDL_zero(fullscreen_request);visibility_sequence=0;visibility_pending=false;visibility_window=0;close_notified=false;
  }
  static int WaitDesktopEvents(SDL_VideoDevice *device, Sint64 timeoutNS) {
-     (void)device; const AmclDesktopHostV1 *api=DesktopHost();
+     (void)device; const CmclDesktopHostV1 *api=DesktopHost();
 @@ -232,6 +490,11 @@ static void WakeDesktopEvents(SDL_VideoDevice *device, SDL_Window *window) {
  }
  void OPENHARMONY_DesktopInstall(SDL_VideoDevice *device)
@@ -578,14 +578,14 @@ index 0109fc0..6d14e49 100644
      if(!OPENHARMONY_DesktopAvailable())return;
      device->WaitEventTimeout=WaitDesktopEvents;device->SendWakeupEvent=WakeDesktopEvents;
      device->GetDisplayBounds=DisplayBounds;device->GetDisplayUsableBounds=DisplayWorkArea;
-diff --git a/src/video/openharmony/SDL_amcldesktop.h b/src/video/openharmony/SDL_amcldesktop.h
+diff --git a/src/video/openharmony/SDL_cmcldesktop.h b/src/video/openharmony/SDL_cmcldesktop.h
 index 1b20962..7e97b59 100644
---- a/src/video/openharmony/SDL_amcldesktop.h
-+++ b/src/video/openharmony/SDL_amcldesktop.h
+--- a/src/video/openharmony/SDL_cmcldesktop.h
++++ b/src/video/openharmony/SDL_cmcldesktop.h
 @@ -3,12 +3,15 @@
  #include "SDL_internal.h"
  #include "../SDL_sysvideo.h"
- #ifdef SDL_AMCL_DESKTOP_HOST
+ #ifdef SDL_CMCL_DESKTOP_HOST
 +bool OPENHARMONY_IsDesktopDevice(void);
  bool OPENHARMONY_DesktopAvailable(void);
  bool OPENHARMONY_DesktopVideoInit(SDL_VideoDevice *device);
@@ -608,15 +608,15 @@ index 1b20962..7e97b59 100644
  #define OPENHARMONY_DesktopCommand(w,k,a,b,c,d,t) 0
  #endif
  #endif
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index 10977bb..46c1c3f 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
-@@ -2852,6 +2852,11 @@ void OPENHARMONY_AMCL_InitMouse(void)
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
+@@ -2852,6 +2852,11 @@ void OPENHARMONY_CMCL_InitMouse(void)
          return;
      }
  
-+#ifdef SDL_AMCL_DESKTOP_HOST
++#ifdef SDL_CMCL_DESKTOP_HOST
 +    if (OPENHARMONY_IsDesktopDevice()) {
 +        mouse->GetGlobalMouseState = OPENHARMONY_DesktopGlobalMouseState;
 +    }

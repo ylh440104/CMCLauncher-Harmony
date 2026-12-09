@@ -7,7 +7,7 @@ using EGLint=int;
 #define OPENHARMONY_SURFACE_READY 1
 #define EGL_NO_SURFACE nullptr
 struct SDL_WindowData {bool is_current=true;int owner_thread=11;SDL_GLContext last_context=reinterpret_cast<void*>(3);
-    int surface_state=1;bool amcl_surface_suspended=false;void* egl_surface=reinterpret_cast<void*>(2);};
+    int surface_state=1;bool cmcl_surface_suspended=false;void* egl_surface=reinterpret_cast<void*>(2);};
 struct SDL_Window {SDL_WindowData* internal;int id=0;};
 struct SDL_VideoDevice {SDL_Window* current_glwin=nullptr;SDL_GLContext current_glctx=nullptr;int current_glwin_tls=0,current_glctx_tls=0;};
 static SDL_Window* current=nullptr;
@@ -49,7 +49,7 @@ int main(){
     CHECK(current==&other && auxiliary.owner_thread==12 && auxiliary.is_current);
     bindFails=false;OPENHARMONY_GLES_RestorePreviousBinding(&device,1,data.last_context);
     CHECK(current==&window && data.owner_thread==12 && auxiliary.owner_thread==0);
-    OPENHARMONY_AMCL_CommitCurrentCache(&device,&other,auxiliary.last_context);
+    OPENHARMONY_CMCL_CommitCurrentCache(&device,&other,auxiliary.last_context);
     CHECK(current==&other && data.owner_thread==0 && auxiliary.owner_thread==12);
     std::puts("SDL failed/successful release, cross-thread surface/resize handoff and window switching PASS");
 }

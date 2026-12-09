@@ -47,7 +47,7 @@ int claim(void* p,uint64_t g,uint32_t api,uint64_t* token){
     ++tokens;*token=1;return 1;
 }
 int releaseToken(uint64_t token){CHECK(tokens==1 && token==1);--tokens;return 1;}
-AmclNativeWindowLeaseBrokerV2 broker{2,sizeof(AmclNativeWindowLeaseBrokerV2),acquire,release,
+CmclNativeWindowLeaseBrokerV2 broker{2,sizeof(CmclNativeWindowLeaseBrokerV2),acquire,release,
     nullptr,nullptr,peek,nullptr,claim,nullptr,releaseToken};
 VKAPI_ATTR VkResult VKAPI_CALL createSurface(VkInstance,const SurfaceCreateInfo* info,const VkAllocationCallbacks*,VkSurfaceKHR* out){
     CHECK(info->window==window && references==1 && tokens==1);
@@ -106,12 +106,12 @@ void resetCaps(uint32_t current,uint32_t supported=0x1ffu){
 }
 
 namespace probe_test {
-#define AMCL_HAVE_VULKAN_OHOS 1
+#define CMCL_HAVE_VULKAN_OHOS 1
 using VkSurfaceCreateInfoOHOS=SurfaceCreateInfo;
 using PFN_vkCreateSurfaceOHOS=CreateSurfaceFn;
 using OHNativeWindow=void;
 constexpr auto kStypeSurfaceCreateInfoOHOS=kSurfaceType;
-using amcl::graphics::CapabilityEvidence;
+using cmcl::graphics::CapabilityEvidence;
 struct VkScanResult {
     CapabilityEvidence surfaceEvidence=CapabilityEvidence::NotRun,presentEvidence=CapabilityEvidence::NotRun;
     CapabilityEvidence surfaceOrientationEvidence=CapabilityEvidence::NotRun;
@@ -129,53 +129,53 @@ std::string toHex(uint32_t n){std::ostringstream out;out<<"0x"<<std::hex<<n;retu
 
 int main(){
     using namespace driver;
-    CHECK(amclVulkanSetLoader(reinterpret_cast<void*>(loader)));
+    CHECK(cmclVulkanSetLoader(reinterpret_cast<void*>(loader)));
     // 真实探针必须在无游戏surface时获取/退休临时租约，方向失败也不得遗留独占呈现权。
     for(uint32_t turn : {1u,2u,4u,8u}){
         resetCaps(turn);probe_test::VkScanResult scan;
         probe_test::probeQueuePresentation(instance,physical,loader,scan);
-        CHECK(scan.surfaceOrientationEvidence==amcl::graphics::CapabilityEvidence::Yes && scan.sdlSurfaceContract);
+        CHECK(scan.surfaceOrientationEvidence==cmcl::graphics::CapabilityEvidence::Yes && scan.sdlSurfaceContract);
         CHECK(scan.surfaceContractDetail.find("selectedPreTransform=0x1")!=std::string::npos);
         CHECK(references==0 && tokens==0);
     }
     resetCaps(2,2);probe_test::VkScanResult blocked;
     probe_test::probeQueuePresentation(instance,physical,loader,blocked);
-    CHECK(blocked.surfaceOrientationEvidence==amcl::graphics::CapabilityEvidence::No && !blocked.sdlSurfaceContract);
+    CHECK(blocked.surfaceOrientationEvidence==cmcl::graphics::CapabilityEvidence::No && !blocked.sdlSurfaceContract);
     CHECK(blocked.surfaceReason=="native_vulkan_identity_transform_unavailable" && references==0 && tokens==0);
     resetCaps(2);omitCaps=true;probe_test::VkScanResult missing;
     probe_test::probeQueuePresentation(instance,physical,loader,missing);omitCaps=false;
-    CHECK(missing.surfaceOrientationEvidence==amcl::graphics::CapabilityEvidence::Unknown && references==0 && tokens==0);
+    CHECK(missing.surfaceOrientationEvidence==cmcl::graphics::CapabilityEvidence::Unknown && references==0 && tokens==0);
     capsStatus=VK_ERROR_DEVICE_LOST;probe_test::VkScanResult failed;
     probe_test::probeQueuePresentation(instance,physical,loader,failed);capsStatus=VK_SUCCESS;
-    CHECK(failed.surfaceOrientationEvidence==amcl::graphics::CapabilityEvidence::Unknown && references==0 && tokens==0);
+    CHECK(failed.surfaceOrientationEvidence==cmcl::graphics::CapabilityEvidence::Unknown && references==0 && tokens==0);
     raceProbe=true;probe_test::VkScanResult raced;
     probe_test::probeQueuePresentation(instance,physical,loader,raced);raceProbe=false;
-    CHECK(raced.surfaceOrientationEvidence==amcl::graphics::CapabilityEvidence::Unknown && references==0 && tokens==0);
+    CHECK(raced.surfaceOrientationEvidence==cmcl::graphics::CapabilityEvidence::Unknown && references==0 && tokens==0);
 
     // 实际物理设备/逻辑设备包装先建立映射；不直接向生产私有map塞测试数据。
-    auto enumerateFn=reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(amclVulkanGetInstanceProcAddr(instance,"vkEnumeratePhysicalDevices"));
+    auto enumerateFn=reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(cmclVulkanGetInstanceProcAddr(instance,"vkEnumeratePhysicalDevices"));
     uint32_t count=1;VkPhysicalDevice selected{};CHECK(enumerateFn(instance,&count,&selected)==VK_SUCCESS);
-    auto deviceFn=reinterpret_cast<PFN_vkCreateDevice>(amclVulkanGetInstanceProcAddr(instance,"vkCreateDevice"));
+    auto deviceFn=reinterpret_cast<PFN_vkCreateDevice>(cmclVulkanGetInstanceProcAddr(instance,"vkCreateDevice"));
     VkDevice logical{};CHECK(deviceFn(selected,nullptr,nullptr,&logical)==VK_SUCCESS);
-    auto createFn=reinterpret_cast<PFN_vkCreateSwapchainKHR>(amclVulkanGetDeviceProcAddr(logical,"vkCreateSwapchainKHR"));
-    auto destroyFn=reinterpret_cast<PFN_vkDestroySwapchainKHR>(amclVulkanGetDeviceProcAddr(logical,"vkDestroySwapchainKHR"));
-    auto destroySurfaceFn=reinterpret_cast<PFN_vkDestroySurfaceKHR>(amclVulkanGetInstanceProcAddr(instance,"vkDestroySurfaceKHR"));
-    auto queueFn=reinterpret_cast<PFN_vkGetDeviceQueue>(amclVulkanGetDeviceProcAddr(logical,"vkGetDeviceQueue"));
-    auto presentFn=reinterpret_cast<PFN_vkQueuePresentKHR>(amclVulkanGetDeviceProcAddr(logical,"vkQueuePresentKHR"));
-    auto capsFn=reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR>(amclVulkanGetInstanceProcAddr(instance,"vkGetPhysicalDeviceSurfaceCapabilitiesKHR"));
+    auto createFn=reinterpret_cast<PFN_vkCreateSwapchainKHR>(cmclVulkanGetDeviceProcAddr(logical,"vkCreateSwapchainKHR"));
+    auto destroyFn=reinterpret_cast<PFN_vkDestroySwapchainKHR>(cmclVulkanGetDeviceProcAddr(logical,"vkDestroySwapchainKHR"));
+    auto destroySurfaceFn=reinterpret_cast<PFN_vkDestroySurfaceKHR>(cmclVulkanGetInstanceProcAddr(instance,"vkDestroySurfaceKHR"));
+    auto queueFn=reinterpret_cast<PFN_vkGetDeviceQueue>(cmclVulkanGetDeviceProcAddr(logical,"vkGetDeviceQueue"));
+    auto presentFn=reinterpret_cast<PFN_vkQueuePresentKHR>(cmclVulkanGetDeviceProcAddr(logical,"vkQueuePresentKHR"));
+    auto capsFn=reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR>(cmclVulkanGetInstanceProcAddr(instance,"vkGetPhysicalDeviceSurfaceCapabilitiesKHR"));
     VkQueue selectedQueue{};queueFn(logical,0,0,&selectedQueue);
     broker.geometryWorkFlags=geometryFlags;broker.geometryCheckpoint=geometryCheckpoint;broker.observeDrawable=observeDrawable;
     geometryWork=1u;
     for(bool sdl : {false,true}){
-        CHECK(amclVulkanSetAdmission(1,"minecraft-vulkan",sdl?"minecraft-26.3-sdl-vulkan-conservative-v1":"minecraft-26.2-conservative-v1"));
+        CHECK(cmclVulkanSetAdmission(1,"minecraft-vulkan",sdl?"minecraft-26.3-sdl-vulkan-conservative-v1":"minecraft-26.2-conservative-v1"));
         VkSurfaceKHR surface{};
         if(sdl){
             char encoded[96];std::snprintf(encoded,sizeof(encoded),"2:%p",static_cast<void*>(&broker));
-            publishEnv(AMCL_NATIVE_WINDOW_LEASE_BROKER_ENV,encoded);
-            auto createSurfaceFn=reinterpret_cast<CreateSurfaceFn>(amclVulkanGetInstanceProcAddr(instance,"vkCreateSurfaceOHOS"));
+            publishEnv(CMCL_NATIVE_WINDOW_LEASE_BROKER_ENV,encoded);
+            auto createSurfaceFn=reinterpret_cast<CreateSurfaceFn>(cmclVulkanGetInstanceProcAddr(instance,"vkCreateSurfaceOHOS"));
             SurfaceCreateInfo info{kSurfaceType,nullptr,0,window};CHECK(createSurfaceFn(instance,&info,nullptr,&surface)==VK_SUCCESS);
         }else{
-            uint64_t raw=0;CHECK(amclVulkanCreateSurface(instance,13,&broker,nullptr,&raw)==VK_SUCCESS);
+            uint64_t raw=0;CHECK(cmclVulkanCreateSurface(instance,13,&broker,nullptr,&raw)==VK_SUCCESS);
             surface=reinterpret_cast<VkSurfaceKHR>(raw);
         }
         VkSwapchainKHR previous{};

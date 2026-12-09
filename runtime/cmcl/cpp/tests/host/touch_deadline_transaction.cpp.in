@@ -13,7 +13,7 @@ int count(OutputKind kind,int code,int action) {
 }
 
 // DOWN登记真实物理finger；触点与schema均通过生产解释器，终止保持原绑定配对。
-int beginLong(const AmclCtrlEntry& control) {
+int beginLong(const CmclCtrlEntry& control) {
     inputBridge_setGrabState(1);
     consumeGrabEpochLocked(true);
     CHECK(ohos_set_control_schema_v3(&control,1,1000,1000,1,.18f,3,&s_touchConfig)>0);
@@ -58,7 +58,7 @@ int holdWorldDrag(bool enabled,int key,bool secondFinger) {
     inputBridge_setGrabState(1);
     CHECK(consumeGrabEpochLocked(true));
     s_fingerDown[0]=s_fingerDown[1]=s_fingerDead[0]=s_fingerDead[1]=false;
-    AmclCtrlEntry drag{};
+    CmclCtrlEntry drag{};
     std::strcpy(drag.id,"held-drag");drag.kind=0;drag.keyOrMouse=key;drag.dragLook=enabled;
     drag.x=drag.y=100;drag.w=drag.h=100;
     TouchInteractionConfig config;
@@ -83,7 +83,7 @@ int openMenuFromDrag(bool enabled,int key=-2,bool secondFinger=false,bool publis
     if(publish) CHECK(ohos_set_control_schema_v3(nullptr,0,1000,1000,0,.18f,3,&config)>0);
     CHECK(ledger.isHeld({key<0?OutputKind::Mouse:OutputKind::Key,key<0?-key-1:key}));
     inputBridge_publishMenuCursor(400,500);
-    amclDesktopNotifyInput(); // 有序绝对位置入口入队后由真实consumer采纳为基线。
+    cmclDesktopNotifyInput(); // 有序绝对位置入口入队后由真实consumer采纳为基线。
     CHECK(deliveredX==400&&deliveredY==500);
     carriedDelivery.clear();edges.clear();
     return 0;
@@ -92,7 +92,7 @@ int openMenuFromDrag(bool enabled,int key=-2,bool secondFinger=false,bool publis
 // 夹具消费窗口的真实WSI是42。按两次有效present推进，而无关窗口的帧不授予本窗口资格。
 void presentCarriedTarget() {
     inputBridge_notifyFramePresentedForTargetV1(42,1);
-    amclDesktopNotifyInput();
+    cmclDesktopNotifyInput();
 }
 
 // 模拟实际开屏顺序：MouseHandler先回中并释放抓取，GUI.init随后按已保存值调用GLFW设位。
@@ -108,7 +108,7 @@ int testInitialMenuWarp() {
         // 旧消费者位置可在另一个刻度，也可恰与目标相同。后者还把旧去重基准置于目标，
         // 但开屏时MouseHandler自身会回中，仍需收到一次真正的游戏定位回调。
         inputBridge_publishMenuCursor(samePreviousPoint?targetX:750,samePreviousPoint?targetY:620);
-        amclDesktopNotifyInput();
+        cmclDesktopNotifyInput();
         if(samePreviousPoint) inputBridge_setLookCursor(targetX,targetY);
         CHECK(holdWorldDrag(true,-2,false)==0);
         sourceFixtureWindow.cursorMode=GLFW_CURSOR_DISABLED;
@@ -161,7 +161,7 @@ int testInitialMenuWarp() {
     glfwSetCursorPos(&sourceFixtureWindow,220,330);
     const std::vector<CarriedDelivery> firstWarp{{220,330,false}};
     CHECK(!requestNestedWarp&&carriedDelivery==firstWarp);
-    amclDesktopNotifyInput();
+    cmclDesktopNotifyInput();
     const std::vector<CarriedDelivery> bothWarps{{220,330,false},{620,405,false}};
     CHECK(carriedDelivery==bothWarps);
 
@@ -171,7 +171,7 @@ int testInitialMenuWarp() {
     const std::vector<CarriedDelivery> beforeTargetChange{{230,340,false}};
     CHECK(carriedDelivery==beforeTargetChange);
     inputBridge_glfwSetTargetV1(reinterpret_cast<uint64_t>(&sourceFixtureWindow),2,43);
-    amclDesktopNotifyInput();
+    cmclDesktopNotifyInput();
     CHECK(carriedDelivery==beforeTargetChange);
     inputBridge_glfwSetTargetV1(reinterpret_cast<uint64_t>(&sourceFixtureWindow),1,42);
 
@@ -207,12 +207,12 @@ int testCarriedDrag() {
     // UI可迟到至物理UP之后才发布首张菜单空表，保留共享队列上已等候的末样。
     CHECK(ohos_set_control_schema_v3(nullptr,0,1000,1000,0,.18f,3,&s_touchConfig)>0);
     sourceFixtureReady=true;
-    amclDesktopNotifyInput();
+    cmclDesktopNotifyInput();
     const std::vector<CarriedDelivery> pendingPositions{{409,506,false},{430,515,false}};
     CHECK(carriedDelivery==pendingPositions);
     inputBridge_notifyFramePresentedForTargetV1(13,1);
     inputBridge_notifyFramePresentedForTargetV1(13,1);
-    amclDesktopNotifyInput();
+    cmclDesktopNotifyInput();
     presentCarriedTarget();
     CHECK(carriedDelivery==pendingPositions);
     presentCarriedTarget();
@@ -270,9 +270,9 @@ int main() {
     // 真bridge writer调用公告callback，公告队列和worker共用实际生产mode围栏。
     char callback[64]; std::snprintf(callback,sizeof(callback),"%llu",
         static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&announceGrab)));
-    setTestEnv("AMCL_TOUCH_GRAB_CB",callback);
-    inputBridge_setCarriedMenuWarpClaimV1(amcl_touch_claim_menu_warp);
-    AmclCtrlEntry longKey{};std::strcpy(longKey.id,"long");longKey.kind=0;
+    setTestEnv("CMCL_TOUCH_GRAB_CB",callback);
+    inputBridge_setCarriedMenuWarpClaimV1(cmcl_touch_claim_menu_warp);
+    CmclCtrlEntry longKey{};std::strcpy(longKey.id,"long");longKey.kind=0;
     longKey.trigger=3;longKey.keyOrMouse=65;longKey.x=longKey.y=100;longKey.w=longKey.h=100;
 
     // grab先取得真实fence：旧长按尚未触发，worker必须先消费公告，不能菜单首次PRESS后carry。

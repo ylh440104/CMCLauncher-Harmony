@@ -1,21 +1,21 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -122,6 +122,7 @@
- #define AMCL_EVENT_SCROLL       1007
- #define AMCL_EVENT_MENU_POINTER 1008
- #define AMCL_EVENT_INPUT_RESET  1009
-+#define AMCL_EVENT_CURSOR_POSITION 1010
- #define AMCL_MENU_POINTER_MOVE   0
- #define AMCL_MENU_POINTER_DOWN   1
- #define AMCL_MENU_POINTER_UP     2
+ #define CMCL_EVENT_SCROLL       1007
+ #define CMCL_EVENT_MENU_POINTER 1008
+ #define CMCL_EVENT_INPUT_RESET  1009
++#define CMCL_EVENT_CURSOR_POSITION 1010
+ #define CMCL_MENU_POINTER_MOVE   0
+ #define CMCL_MENU_POINTER_DOWN   1
+ #define CMCL_MENU_POINTER_UP     2
 @@ -494,6 +495,14 @@
      bool typed_available;
      bool typed_activated;
      bool legacy_activated;
 +    /* 有序能力整体发布；pump_* 仅由 SDL 事件线程使用，不是跨线程共享状态。 */
 +    Uint64 (*InteractionFence)(void);
-+    int (*TypedNextThrough)(Uint32, AMCL_BackendInputEvent *, Uint64);
++    int (*TypedNextThrough)(Uint32, CMCL_BackendInputEvent *, Uint64);
 +    Uint64 (*LegacyPeekOrder)(void);
 +    int (*LegacyNextThrough)(int *, int *, int *, int *, int *, Uint64);
 +    Uint64 pump_order_limit;
@@ -26,14 +26,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  // Give up looking for the host after this many pumps. The bridge normally
 @@ -830,7 +839,32 @@
  
- #define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
- #define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:3:"
--#define AMCL_FOREGROUND_ENV "AMCL_WINDOW_FOREGROUND"
+ #define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
+ #define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:3:"
+-#define CMCL_FOREGROUND_ENV "CMCL_WINDOW_FOREGROUND"
 +// 新宿主通过 NativeWindow broker 尾部发布前台资格，不再读可变环境快照。
 +static bool OPENHARMONY_ResolveOrderBridge(OPENHARMONY_HostBridge *bridge)
 +{
-+    const char *desc = SDL_getenv_unsafe("AMCL_INPUT_ORDER_BRIDGE");
-+    const char *prefix = "AMCLORDER:1:";
++    const char *desc = SDL_getenv_unsafe("CMCL_INPUT_ORDER_BRIDGE");
++    const char *prefix = "CMCLORDER:1:";
 +    if (!desc) return true; /* 明确的旧宿主路径；存在但坏格式不能当作旧版本。 */
 +    if (SDL_strncmp(desc, prefix, SDL_strlen(prefix)) != 0) return false;
 +    const char *cursor = desc + SDL_strlen(prefix);
@@ -49,7 +49,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    }
 +    if (*cursor != '\0') return false;
 +    bridge->InteractionFence = (Uint64 (*)(void))slots[0];
-+    bridge->TypedNextThrough = (int (*)(Uint32, AMCL_BackendInputEvent *, Uint64))slots[1];
++    bridge->TypedNextThrough = (int (*)(Uint32, CMCL_BackendInputEvent *, Uint64))slots[1];
 +    bridge->LegacyPeekOrder = (Uint64 (*)(void))slots[2];
 +    bridge->LegacyNextThrough = (int (*)(int *, int *, int *, int *, int *, Uint64))slots[3];
 +    bridge->pump_order_limit = UINT64_MAX;
@@ -84,8 +84,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      }
      const SDL_WindowID input_window_id = input_window->id;
  
--    int budget = AMCL_PUMP_BUDGET;
-+    int budget = bridge->pump_budget > 0 ? bridge->pump_budget : AMCL_PUMP_BUDGET;
+-    int budget = CMCL_PUMP_BUDGET;
++    int budget = bridge->pump_budget > 0 ? bridge->pump_budget : CMCL_PUMP_BUDGET;
      int type = 0, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
  
 -    while ((budget-- > 0) && bridge->NextEvent(&type, &i1, &i2, &i3, &i4)) {
@@ -93,12 +93,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +        ? bridge->LegacyNextThrough(&type, &i1, &i2, &i3, &i4, bridge->pump_order_limit)
 +        : bridge->NextEvent(&type, &i1, &i2, &i3, &i4))) {
 +        bridge->pump_did_read = true;
-         input_window = OPENHARMONY_AMCL_GetLiveInputWindow(input_window_id);
+         input_window = OPENHARMONY_CMCL_GetLiveInputWindow(input_window_id);
          if (!input_window) {
              return;
          }
          switch (type) {
-+        case AMCL_EVENT_CURSOR_POSITION: {
++        case CMCL_EVENT_CURSOR_POSITION: {
 +            // 记录内保留当时坐标，不读取生产者已推进到的未来位置。按位解码无精度损失。
 +            const int words[4] = {i1, i2, i3, i4};
 +            double x = 0.0, y = 0.0;
@@ -108,27 +108,27 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +                SDL_SendMouseMotion(0, input_window, SDL_DEFAULT_MOUSE_ID, false, (float)x, (float)y);
 +            break;
 +        }
-         case AMCL_EVENT_KEY: {
+         case CMCL_EVENT_KEY: {
              const SDL_Scancode scancode = OPENHARMONY_ScancodeFromGlfwKey(i1);
              if (scancode != SDL_SCANCODE_UNKNOWN) {
 @@ -1859,7 +1914,7 @@
      }
      const SDL_WindowID input_window_id = input_window->id;
  
--    int budget = AMCL_PUMP_BUDGET;
-+    int budget = bridge->pump_budget > 0 ? bridge->pump_budget : AMCL_PUMP_BUDGET;
-     AMCL_BackendInputEvent event;
+-    int budget = CMCL_PUMP_BUDGET;
++    int budget = bridge->pump_budget > 0 ? bridge->pump_budget : CMCL_PUMP_BUDGET;
+     CMCL_BackendInputEvent event;
      for (;;) {
          if (budget-- <= 0) {
 @@ -1869,7 +1924,9 @@
           * statuses.  Zero it before the call so a buggy producer cannot make
           * stale payload bytes look like a newly delivered event. */
          SDL_zero(event);
--        const int status = typed_next(AMCL_BACKEND_ID_SDL3, &event);
+-        const int status = typed_next(CMCL_BACKEND_ID_SDL3, &event);
 +        const int status = bridge->TypedNextThrough
-+            ? bridge->TypedNextThrough(AMCL_BACKEND_ID_SDL3, &event, bridge->pump_order_limit)
-+            : typed_next(AMCL_BACKEND_ID_SDL3, &event);
-         if (status == AMCL_BACKEND_RESULT_UNAVAILABLE) {
++            ? bridge->TypedNextThrough(CMCL_BACKEND_ID_SDL3, &event, bridge->pump_order_limit)
++            : typed_next(CMCL_BACKEND_ID_SDL3, &event);
+         if (status == CMCL_BACKEND_RESULT_UNAVAILABLE) {
              // The host is on the legacy route, so physical edges are in the ring
              // and this channel must stay out of the way for good. Latching it off
 @@ -1898,6 +1955,7 @@
@@ -142,7 +142,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 @@ -1961,6 +2019,11 @@
              break;
  
-         case AMCL_BACKEND_EVENT_FOCUS:
+         case CMCL_BACKEND_EVENT_FOCUS:
 +            if (event.action == 0u) {
 +                // SDL 的焦点清理会清公共键盘态，先同步撤销平面owner，防止恢复后首个Down被旧位吞掉。
 +                OPENHARMONY_ResetKeyPlane(3);
@@ -164,9 +164,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    const bool typed_relative_owner = OPENHARMONY_GetTypedNext(bridge) != NULL;
 +        const Uint64 fence = bridge->InteractionFence();
 +        bridge->pump_budget = 1;
-+        for (int budget = 0; budget < AMCL_PUMP_BUDGET; ++budget) {
-+            if (!OPENHARMONY_AMCL_IsPresentedActive() ||
-+                !OPENHARMONY_AMCL_GetLiveInputWindow(presented_id)) break;
++        for (int budget = 0; budget < CMCL_PUMP_BUDGET; ++budget) {
++            if (!OPENHARMONY_CMCL_IsPresentedActive() ||
++                !OPENHARMONY_CMCL_GetLiveInputWindow(presented_id)) break;
 +            const Uint64 legacy_order = bridge->LegacyPeekOrder();
 +            bridge->pump_order_limit = legacy_order < fence ? legacy_order : fence;
 +            bridge->pump_did_read = false;
@@ -184,9 +184,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +
  }
  
- void OPENHARMONY_AMCL_PumpEvents(void)
+ void OPENHARMONY_CMCL_PumpEvents(void)
 @@ -2120,42 +2210,16 @@
-         typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
+         typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
          bridge->typed_activated = true;
      }
 -    /* Normal/menu absolute cursor stays on the legacy snapshot. Grabbed motion
@@ -218,7 +218,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -    OPENHARMONY_PumpHostEvents(bridge);
 -
 -    // MENU_POINTER coordinates are committed while NextEvent drains the legacy ring. Before
--    // AMCLSDLV:3 this pump sampled the cursor only above, then NextEvent immediately returned
+-    // CMCLSDLV:3 this pump sampled the cursor only above, then NextEvent immediately returned
 -    // PRESS: Minecraft therefore clicked the previous position and saw the new MOTION one pump
 -    // later (the user had to tap twice). Sample once more after the ring so DOWN's absolute
 -    // position enters SDL now. The host holds PRESS until a successful present, so this MOTION is
@@ -236,12 +236,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    OPENHARMONY_PumpHostCursor(bridge, OPENHARMONY_GetTypedNext(bridge) != NULL);
  }
  
- void OPENHARMONY_AMCL_NotifyFramePresented(void)
+ void OPENHARMONY_CMCL_NotifyFramePresented(void)
 @@ -2301,14 +2365,14 @@
  
- static bool OPENHARMONY_AMCL_HostIsForeground(void)
+ static bool OPENHARMONY_CMCL_HostIsForeground(void)
  {
--    const char *value = SDL_getenv_unsafe(AMCL_FOREGROUND_ENV);
+-    const char *value = SDL_getenv_unsafe(CMCL_FOREGROUND_ENV);
 -    if (!value || !*value) {
 -        /* Older standalone SDL hosts do not publish the optional focus
 -         * channel; their XComponent callbacks remain the authority. */
@@ -251,28 +251,28 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -           SDL_strcasecmp(value, "false") != 0;
 +    SDL_Window *window = OPENHARMONY_Window;
 +    if (!window || !window->internal) return false;
-+    const AMCL_NativeWindowLeaseBrokerV2 *broker =
-+        (const AMCL_NativeWindowLeaseBrokerV2 *)window->internal->native_window_lease_broker;
++    const CMCL_NativeWindowLeaseBrokerV2 *broker =
++        (const CMCL_NativeWindowLeaseBrokerV2 *)window->internal->native_window_lease_broker;
 +    // SDL 自己拥有的 XComponent 继续由其回调授权；host 注入窗口要求可验证的实时尾表。
 +    if (!broker) return window->internal->native_xcomponent != NULL;
-+    return broker->abiVersion == 2u && broker->structSize >= AMCL_INPUT_FOREGROUND_BROKER_SIZE &&
++    return broker->abiVersion == 2u && broker->structSize >= CMCL_INPUT_FOREGROUND_BROKER_SIZE &&
 +        broker->peekInputForeground && broker->peekInputForeground() == 1u;
  }
  
- void OPENHARMONY_AMCL_UpdatePresentedForeground(void)
-diff --git a/src/video/openharmony/SDL_amclpresentation.h b/src/video/openharmony/SDL_amclpresentation.h
---- a/src/video/openharmony/SDL_amclpresentation.h
-+++ b/src/video/openharmony/SDL_amclpresentation.h
+ void OPENHARMONY_CMCL_UpdatePresentedForeground(void)
+diff --git a/src/video/openharmony/SDL_cmclpresentation.h b/src/video/openharmony/SDL_cmclpresentation.h
+--- a/src/video/openharmony/SDL_cmclpresentation.h
++++ b/src/video/openharmony/SDL_cmclpresentation.h
 @@ -38,7 +38,12 @@
      int (*releasePresentation)(uint64_t);
-     int (*acquireIdentity)(void *, uint64_t, AMCL_NativeWindowIdentityV1 *);
+     int (*acquireIdentity)(void *, uint64_t, CMCL_NativeWindowIdentityV1 *);
      int (*movePresentationGeometry)(uint64_t, void *, uint64_t, uint64_t, uint64_t);
 +    /* 宿主实时输入资格；缺少长度/回调时注入窗口不能授权。 */
 +    uint32_t (*peekInputForeground)(void);
- } AMCL_NativeWindowLeaseBrokerV2;
-+#define AMCL_INPUT_FOREGROUND_BROKER_SIZE \
-+    ((uint32_t)(offsetof(AMCL_NativeWindowLeaseBrokerV2, peekInputForeground) + \
-+                sizeof(((AMCL_NativeWindowLeaseBrokerV2 *)0)->peekInputForeground)))
+ } CMCL_NativeWindowLeaseBrokerV2;
++#define CMCL_INPUT_FOREGROUND_BROKER_SIZE \
++    ((uint32_t)(offsetof(CMCL_NativeWindowLeaseBrokerV2, peekInputForeground) + \
++                sizeof(((CMCL_NativeWindowLeaseBrokerV2 *)0)->peekInputForeground)))
  
- #define AMCL_PRESENTATION_BROKER_SIZE \
-     ((uint32_t)(offsetof(AMCL_NativeWindowLeaseBrokerV2, releasePresentation) + \
+ #define CMCL_PRESENTATION_BROKER_SIZE \
+     ((uint32_t)(offsetof(CMCL_NativeWindowLeaseBrokerV2, releasePresentation) + \

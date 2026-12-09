@@ -50,7 +50,7 @@ diff --git a/src/video/SDL_egl.c b/src/video/SDL_egl.c
 +    return SDL_EGL_SetSwapIntervalWithError(_this, interval, NULL);
 +}
 +
-+/* AMCL：在失败边界读取一次 EGL 错误；后端可以区别 pbuffer 不支持间隔与 context lost。
++/* CMCL：在失败边界读取一次 EGL 错误；后端可以区别 pbuffer 不支持间隔与 context lost。
 + * SDL 的普通调用者保持原有 bool/错误字符串接口，不能在它消费错误后再查 eglGetError。 */
 +bool SDL_EGL_SetSwapIntervalWithError(SDL_VideoDevice *_this, int interval, EGLint *egl_error)
 +{
@@ -120,7 +120,7 @@ diff --git a/src/video/SDL_egl.c b/src/video/SDL_egl.c
      // Clean up GLES and EGL
      if (!_this->egl_data) {
  #ifdef SDL_VIDEO_DRIVER_OPENHARMONY
-         if (AMCL_GraphicsRuntimeRequired() && context) return SDL_SetError("AMCL: EGL display missing during context retirement");
+         if (CMCL_GraphicsRuntimeRequired() && context) return SDL_SetError("CMCL: EGL display missing during context retirement");
  #endif
          return true;
 diff --git a/src/video/SDL_egl_c.h b/src/video/SDL_egl_c.h
@@ -172,7 +172,7 @@ diff --git a/src/video/SDL_egl_c.h b/src/video/SDL_egl_c.h
  extern bool SDL_EGL_LockConfig(SDL_VideoDevice *_this, EGLConfig config);
  extern void SDL_EGL_UnlockConfig(SDL_VideoDevice *_this);
  extern bool SDL_EGL_SetSwapInterval(SDL_VideoDevice *_this, int interval);
-+/* AMCL：保留原生错误的内部入口；不改变 SDL 对外 ABI。 */
++/* CMCL：保留原生错误的内部入口；不改变 SDL 对外 ABI。 */
 +extern bool SDL_EGL_SetSwapIntervalWithError(SDL_VideoDevice *_this, int interval, EGLint *egl_error);
  extern bool SDL_EGL_GetSwapInterval(SDL_VideoDevice *_this, int *interval);
  extern bool SDL_EGL_DestroyContext(SDL_VideoDevice *_this, SDL_GLContext context);
@@ -346,7 +346,7 @@ diff --git a/src/video/SDL_video.c b/src/video/SDL_video.c
      }
  
 +#if defined(SDL_VIDEO_DRIVER_OPENHARMONY) && defined(SDL_VIDEO_OPENGL_EGL)
-+    /* AMCL：同一绑定的快速返回不能绕过 OpenHarmony 的进程终局。只核对实际驱动，
++    /* CMCL：同一绑定的快速返回不能绕过 OpenHarmony 的进程终局。只核对实际驱动，
 +     * 不影响 dummy/offscreen 等其他后端，也不阻止 null context 的真实释放。 */
 +    if (context && _this->GL_MakeCurrent == OPENHARMONY_GLES_MakeCurrent &&
 +        !OPENHARMONY_GLES_ContextBindingAllowed(_this)) {
@@ -436,7 +436,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
      if (device && device->internal) {
          ((SDL_VideoData *)device->internal)->renderer_fatal = true;
      }
-     SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
+     SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
      SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
                   "OPENHARMONY_WINDOW schema=1 event=renderer_fatal operation=%s role=%s id=%u error=%s",
                   operation,
@@ -454,9 +454,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
 +bool OPENHARMONY_GLES_MarkRendererFatalWithError(SDL_Window *window,
 +                                                const char *operation, EGLint error)
  {
-     const AMCL_GraphicsObserverV1 *observer = AMCL_GraphicsObserver();
--    if (observer) observer->fatal(operation, 0u, window && window->internal ? window->internal->amcl_generation : 0);
-+    if (observer) observer->fatal(operation, (uint32_t)error, window && window->internal ? window->internal->amcl_generation : 0);
+     const CMCL_GraphicsObserverV1 *observer = CMCL_GraphicsObserver();
+-    if (observer) observer->fatal(operation, 0u, window && window->internal ? window->internal->cmcl_generation : 0);
++    if (observer) observer->fatal(operation, (uint32_t)error, window && window->internal ? window->internal->cmcl_generation : 0);
      OPENHARMONY_GLES_MarkRendererRestartRequired(window, operation);
      if (window) {
          SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_CLOSE_REQUESTED, 0, 0);
@@ -512,7 +512,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
          return false;
      }
      const SDL_WindowData *data = window->internal;
-     return data->amcl_surface_suspended &&
+     return data->cmcl_surface_suspended &&
             (data->surface_state == OPENHARMONY_SURFACE_LOST ||
              data->surface_state == OPENHARMONY_SURFACE_RECREATE_PENDING);
  }
@@ -524,7 +524,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
      SDL_Window *previous_window = previous_id ? SDL_GetWindowFromID(previous_id) : NULL;
      if (previous_window && previous_window->internal && context &&
          previous_window->internal->surface_state == OPENHARMONY_SURFACE_READY &&
-         !previous_window->internal->amcl_surface_suspended &&
+         !previous_window->internal->cmcl_surface_suspended &&
          previous_window->internal->egl_surface != EGL_NO_SURFACE) {
          if (SDL_EGL_MakeCurrent(_this, previous_window->internal->egl_surface, context)) {
              OPENHARMONY_GLES_SetCurrentCache(_this, previous_window, context);
@@ -548,7 +548,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
  bool OPENHARMONY_GLES_MakeCurrent(SDL_VideoDevice *_this, SDL_Window *window, SDL_GLContext context)
  {
      const SDL_WindowID requested_window_id = window ? window->id : 0;
-     OPENHARMONY_AMCL_UpdatePresentedForeground();
+     OPENHARMONY_CMCL_UpdatePresentedForeground();
      if (requested_window_id) {
          /* Foreground reconciliation may release input synchronously; a user
           * watcher can destroy the target window while that event is pushed. */
@@ -610,7 +610,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
           * context bind. PumpEvents remains a low-cost observer, while a
           * render thread that alternates pbuffer/window surfaces cannot miss a
           * publication just because it did not pump on that iteration. */
-         if (!OPENHARMONY_AMCL_PreparePresentedWindow(
+         if (!OPENHARMONY_CMCL_PreparePresentedWindow(
                  _this, window, context, false)) {
              ((SDL_VideoData *)_this->internal)->makecurrent_fail++;
              SDL_Window *live_window = SDL_GetWindowFromID(window_id);
@@ -634,7 +634,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
          data = window->internal;
      }
      if (!data || data->surface_state != OPENHARMONY_SURFACE_READY ||
-         data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
+         data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
          return SDL_SetError("OpenHarmony: requested window surface is unavailable");
      }
      EGLint makecurrent_error = EGL_SUCCESS;
@@ -652,7 +652,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
                  /* A host BufferQueue can retire between the generation peek and
                   * this bind.  Revalidate/rebuild once at the same boundary as
                   * swap, then retry the bind against the fresh surface. */
-                 if (OPENHARMONY_AMCL_PreparePresentedWindow(
+                 if (OPENHARMONY_CMCL_PreparePresentedWindow(
                          _this, window, context, true)) {
                      window = SDL_GetWindowFromID(window_id);
                      if (window && window->internal) {
@@ -731,7 +731,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
          return EGL_NO_SURFACE;
      }
      if (window->internal->surface_state != OPENHARMONY_SURFACE_READY ||
-         window->internal->amcl_surface_suspended) {
+         window->internal->cmcl_surface_suspended) {
          return EGL_NO_SURFACE;
      }
      return (SDL_EGLSurface)window->internal->egl_surface;
@@ -762,16 +762,16 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
      }
      /* context资格与window角色独立。Minecraft utility/main绑定同一个context，所以
       * 切换surface不申请额外资格；真正第二个独立/共享context必须通过公共实测门。 */
-     const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
+     const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
      uint64_t permit = 0;
-     if (AMCL_GraphicsRuntimeRequired()) {
+     if (CMCL_GraphicsRuntimeRequired()) {
          if (!runtime || runtime->structSize < sizeof(*runtime) || !runtime->reserveContext ||
              !runtime->commitContext || !runtime->retireContext) {
-             SDL_SetError("AMCL: context admission protocol is unavailable"); return NULL;
+             SDL_SetError("CMCL: context admission protocol is unavailable"); return NULL;
          }
          void *shared = _this->gl_config.share_with_current_context ? SDL_GL_GetCurrentContext() : NULL;
          permit = runtime->reserveContext(shared);
-         if (!permit) { SDL_SetError("AMCL: additional/shared context capability is unverified"); return NULL; }
+         if (!permit) { SDL_SetError("CMCL: additional/shared context capability is unverified"); return NULL; }
      }
      SDL_Window *previous_window = SDL_GL_GetCurrentWindow();
      result = SDL_EGL_CreateContext(_this, data->egl_surface);
@@ -788,14 +788,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
           * 失败保留WindowData中的context身份，标记终局，绝不退回另一个GL provider。 */
          if (runtime && (!runtime->commitContext(permit, result))) {
              OPENHARMONY_GLES_MarkRendererFatal(window, "context-permit-commit");
-             SDL_SetError("AMCL: context identity could not be committed"); return NULL;
+             SDL_SetError("CMCL: context identity could not be committed"); return NULL;
          }
-         if (runtime && runtime->structSize >= offsetof(AmclGraphicsRuntimeV1, presentSequence) && runtime->inspectContext &&
+         if (runtime && runtime->structSize >= offsetof(CmclGraphicsRuntimeV1, presentSequence) && runtime->inspectContext &&
              !runtime->inspectContext(_this->egl_data->egl_display, _this->egl_data->egl_config,
                  result, data->egl_surface, _this->gl_config.major_version, _this->gl_config.minor_version,
                  _this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_CORE ? 0x00032001 : 0)) {
              OPENHARMONY_GLES_MarkRendererFatal(window, "functional-probe-retirement");
-             SDL_SetError("AMCL: graphics functional probe requires process restart");
+             SDL_SetError("CMCL: graphics functional probe requires process restart");
              return NULL;
          }
          if (!OPENHARMONY_GLES_ReplaySwapInterval(
@@ -834,12 +834,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
       * 上游SDL_GL_DestroyContext忽略release失败，故这里核验并重试实际解绑。 */
      for (SDL_Window *owner = _this->windows; owner; owner = owner->next) {
          SDL_WindowData *data = owner->internal;
-         if (data && (data->last_context == context || data->amcl_resume_context == context) &&
+         if (data && (data->last_context == context || data->cmcl_resume_context == context) &&
              ((data->owner_thread && data->owner_thread != SDL_GetCurrentThreadID()) ||
-              (data->amcl_resume_thread && data->amcl_resume_thread != SDL_GetCurrentThreadID())))
-             return SDL_SetError("AMCL: context destruction requires its owner thread");
+              (data->cmcl_resume_thread && data->cmcl_resume_thread != SDL_GetCurrentThreadID())))
+             return SDL_SetError("CMCL: context destruction requires its owner thread");
      }
-     const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
+     const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
      EGLContext (*get_current)(void) = runtime ? (EGLContext (*)(void))runtime->eglProc("eglGetCurrentContext") : NULL;
      if ((get_current ? get_current() == context : SDL_GL_GetCurrentContext() == context) &&
          !SDL_EGL_MakeCurrent(_this, NULL, NULL)) return false;
@@ -848,7 +848,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
          SDL_WindowData *data = window->internal;
          if (!data) {
 @@ -1095,237 +1126,266 @@
-     OPENHARMONY_AMCL_UpdatePresentedForeground();
+     OPENHARMONY_CMCL_UpdatePresentedForeground();
      window = SDL_GetWindowFromID(window_id);
      if (!window || !window->internal) {
          return SDL_SetError("OpenHarmony: window was destroyed during lifecycle update");
@@ -878,12 +878,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
              }
          }
          if (!data || data->surface_state != OPENHARMONY_SURFACE_READY ||
-             data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
+             data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
              ((SDL_VideoData *)_this->internal)->swap_fail++;
              return SDL_SetError("OpenHarmony: auxiliary pbuffer surface is unavailable");
          }
          EGLint auxiliary_error = EGL_SUCCESS;
-         result = OPENHARMONY_AMCL_ObservedSwap(_this, data, &auxiliary_error);
+         result = OPENHARMONY_CMCL_ObservedSwap(_this, data, &auxiliary_error);
          if (result) {
              ((SDL_VideoData *)_this->internal)->swap_ok++;
          } else {
@@ -907,7 +907,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
      // OHNativeWindow is retired. Sync first so a newly published lease can
      // recover a previously suspended window at this same present boundary.
      SDL_GLContext context = SDL_GL_GetCurrentContext();
-     if (!OPENHARMONY_AMCL_PreparePresentedWindow(
+     if (!OPENHARMONY_CMCL_PreparePresentedWindow(
              _this, window, context, false)) {
          ((SDL_VideoData *)_this->internal)->swap_fail++;
          if (OPENHARMONY_GLES_IsRecoveryDeferred(
@@ -927,23 +927,23 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
      data = window->internal;
      if (!data || data->role != OPENHARMONY_WINDOW_PRESENTED ||
          data->surface_state != OPENHARMONY_SURFACE_READY ||
-         data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
+         data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
          return SDL_SetError("OpenHarmony: presented surface is unavailable");
      }
      EGLint swap_error = EGL_SUCCESS;
-     result = OPENHARMONY_AMCL_ObservedSwap(_this, data, &swap_error);
+     result = OPENHARMONY_CMCL_ObservedSwap(_this, data, &swap_error);
      if (!result && (swap_error == EGL_BAD_SURFACE ||
                      swap_error == EGL_BAD_NATIVE_WINDOW)) {
          /* A BufferQueue can fail before the host publishes a new generation.
           * Force one full broker revalidation/rebuild and retry exactly once. */
-         if (OPENHARMONY_AMCL_PreparePresentedWindow(
+         if (OPENHARMONY_CMCL_PreparePresentedWindow(
                  _this, window, context, true)) {
              window = SDL_GetWindowFromID(window_id);
              if (!window || !window->internal) {
                  return false;
              }
              data = window->internal;
-             result = OPENHARMONY_AMCL_ObservedSwap(_this, data, &swap_error);
+             result = OPENHARMONY_CMCL_ObservedSwap(_this, data, &swap_error);
          } else if (OPENHARMONY_GLES_IsRecoveryDeferred(
                         SDL_GetWindowFromID(window_id))) {
              videodata->swap_fail++;
@@ -962,7 +962,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
          SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
                       "OPENHARMONY_WINDOW schema=1 event=swap_fail role=presented id=%u config_id=%d generation=%" SDL_PRIu64 " egl_error=0x%x",
                       (unsigned int)window->id, data->egl_config_id,
-                      data->amcl_generation, (unsigned int)swap_error);
+                      data->cmcl_generation, (unsigned int)swap_error);
          /* CONTEXT_LOST is immediately fatal; BAD_SURFACE/BAD_NATIVE_WINDOW
           * reached this block only after their single forced rebuild retry.
           * Every other final failure is fatal as well. */
@@ -1071,9 +1071,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
 +    if (!result && OPENHARMONY_GLES_IsFatalContextError(error)) {
 +        /* 现有恢复调用者尚需保存自己的候选面，不能在此同步发关闭事件让 watcher 删除窗口。
 +         * 先锁存故障并封闭 renderer，调用者返回后由公共游戏故障通道结束本进程。 */
-+        const AMCL_GraphicsObserverV1 *observer = AMCL_GraphicsObserver();
++        const CMCL_GraphicsObserverV1 *observer = CMCL_GraphicsObserver();
 +        if (observer) observer->fatal("swap-interval-replay-context-lost", (uint32_t)error,
-+                                     window && window->internal ? window->internal->amcl_generation : 0);
++                                     window && window->internal ? window->internal->cmcl_generation : 0);
 +        OPENHARMONY_GLES_MarkRendererRestartRequired(window, "swap-interval-replay-context-lost");
 +        return false;
 +    }
@@ -1121,7 +1121,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
              videodata->auxiliary_present_notify == 0 &&
              videodata->steady_full_acquire == 0;
          if (!counters_balanced) {
-             SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
+             SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
              SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
 diff --git a/src/video/openharmony/SDL_openharmonyopengl.h b/src/video/openharmony/SDL_openharmonyopengl.h
 --- a/src/video/openharmony/SDL_openharmonyopengl.h
@@ -1172,7 +1172,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.h b/src/video/openharmo
                                                  bool fatal_on_failure);
  extern bool OPENHARMONY_GLES_MarkRendererFatal(SDL_Window *window,
                                                  const char *operation);
-+/* AMCL 事务错误接口：先登记资源，再由调用点报告首个原生故障。 */
++/* CMCL 事务错误接口：先登记资源，再由调用点报告首个原生故障。 */
 +extern bool OPENHARMONY_GLES_IsFatalContextError(EGLint error);
 +extern bool OPENHARMONY_GLES_ContextBindingAllowed(SDL_VideoDevice *_this);
 +extern bool OPENHARMONY_GLES_MarkRendererFatalWithError(SDL_Window *window, const char *operation, EGLint error);
@@ -1232,7 +1232,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
  #include "SDL_openharmonyevents.h"
  #include "SDL_openharmonywindow.h"
  #include "SDL_openharmonyopengl.h"
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
  
  #include <limits.h>
  
@@ -1243,7 +1243,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 +static bool OPENHARMONY_SendGeometryEvents(SDL_Window *window, int width, int height);
 +
 +#ifdef SDL_VIDEO_OPENGL_EGL
-+/* AMCL：仅保存无法安全退休的辅助窗口，直到进程退出。renderer_fatal 阻止再次创建，
++/* CMCL：仅保存无法安全退休的辅助窗口，直到进程退出。renderer_fatal 阻止再次创建，
 + * 此链不申请内存，故 OOM/驱动失败时仍可登记。正常成功路径永不进入保留链。 */
 +static SDL_WindowData *OPENHARMONY_retained_auxiliary = NULL;
 +static SDL_SpinLock OPENHARMONY_retained_auxiliary_lock = 0;
@@ -1251,10 +1251,10 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 +/* 每次 resize 开始清空，第一次失败写入后不再改写；清理失败只能补日志，不能替换根因。 */
 +static void OPENHARMONY_RememberAuxiliaryFailure(SDL_WindowData *data, const char *stage, EGLint error)
 +{
-+    if (data->amcl_auxiliary_first_stage[0]) return;
-+    data->amcl_auxiliary_first_error = error;
-+    SDL_strlcpy(data->amcl_auxiliary_first_stage, stage, sizeof(data->amcl_auxiliary_first_stage));
-+    SDL_strlcpy(data->amcl_auxiliary_first_text, SDL_GetError(), sizeof(data->amcl_auxiliary_first_text));
++    if (data->cmcl_auxiliary_first_stage[0]) return;
++    data->cmcl_auxiliary_first_error = error;
++    SDL_strlcpy(data->cmcl_auxiliary_first_stage, stage, sizeof(data->cmcl_auxiliary_first_stage));
++    SDL_strlcpy(data->cmcl_auxiliary_first_text, SDL_GetError(), sizeof(data->cmcl_auxiliary_first_text));
 +}
 +
 +/* 必须在拥有 context/surface 的线程执行；只有真实驱动退休成功才能清空槽位。 */
@@ -1278,28 +1278,28 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 +{
 +    /* 不同已准入 context 的 owner 可能同时失败；只在短锁内改链，锁外报告/派发事件。 */
 +    SDL_LockSpinlock(&OPENHARMONY_retained_auxiliary_lock);
-+    if (!data->amcl_auxiliary_retained) {
-+        data->amcl_auxiliary_retained = true;
-+        data->amcl_auxiliary_retained_next = OPENHARMONY_retained_auxiliary;
++    if (!data->cmcl_auxiliary_retained) {
++        data->cmcl_auxiliary_retained = true;
++        data->cmcl_auxiliary_retained_next = OPENHARMONY_retained_auxiliary;
 +        OPENHARMONY_retained_auxiliary = data;
 +    }
 +    SDL_UnlockSpinlock(&OPENHARMONY_retained_auxiliary_lock);
 +    data->surface_state = OPENHARMONY_SURFACE_DESTROYING;
-+    SDL_SetError("%s", data->amcl_auxiliary_first_text);
++    SDL_SetError("%s", data->cmcl_auxiliary_first_text);
 +    return OPENHARMONY_GLES_MarkRendererFatalWithError(
-+        window, data->amcl_auxiliary_first_stage, data->amcl_auxiliary_first_error);
++        window, data->cmcl_auxiliary_first_stage, data->cmcl_auxiliary_first_error);
 +}
 +
 +/* 普通候选失败在确认退休成功后回报旧尺寸。若清理也失败，两个句柄仍有账可查并终局退出。 */
 +static bool OPENHARMONY_FinishAuxiliaryResizeFailure(SDL_VideoDevice *_this, SDL_Window *window,
 +                                                     SDL_WindowData *data)
 +{
-+    if (!OPENHARMONY_RetireAuxiliarySurface(_this, data, &data->amcl_auxiliary_candidate,
++    if (!OPENHARMONY_RetireAuxiliarySurface(_this, data, &data->cmcl_auxiliary_candidate,
 +                                            "auxiliary-candidate-retire")) {
 +        return OPENHARMONY_RetainAuxiliaryFailure(window, data);
 +    }
 +    data->pending_width = data->pending_height = 0;
-+    SDL_SetError("%s", data->amcl_auxiliary_first_text);
++    SDL_SetError("%s", data->cmcl_auxiliary_first_text);
 +    OPENHARMONY_SendGeometryEvents(window, data->surface_width, data->surface_height);
 +    return false;
 +}
@@ -1348,7 +1348,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      }
      /* The backend is also used by ordinary SDL applications.  An unset or
       * misspelled mode must never silently opt those callers into a second
-      * surface model; AMCL writes the explicit pbuffer marker before SDL starts. */
+      * surface model; CMCL writes the explicit pbuffer marker before SDL starts. */
 @@ -210,92 +275,96 @@
      data->shown = false;
  #ifdef SDL_VIDEO_OPENGL_EGL
@@ -1516,7 +1516,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 -    if (!OPENHARMONY_GLES_EnsureWindowConfig(_this, true)) {
 -        return false;
 -    }
-+    if (((SDL_VideoData *)_this->internal)->renderer_fatal || data->amcl_auxiliary_retained) return false;
++    if (((SDL_VideoData *)_this->internal)->renderer_fatal || data->cmcl_auxiliary_retained) return false;
 +    if (data->role != OPENHARMONY_WINDOW_AUXILIARY_PBUFFER || data->pending_width <= 0 || data->pending_height <= 0) return true;
      const SDL_ThreadID current_thread = SDL_GetCurrentThreadID();
      if (data->is_current && data->owner_thread && data->owner_thread != current_thread) {
@@ -1549,9 +1549,9 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 -        data->pending_height = 0;
 -        OPENHARMONY_SendGeometryEvents(window, old_width, old_height);
 +    if (!OPENHARMONY_GLES_EnsureWindowConfig(_this, true)) return false;
-+    data->amcl_auxiliary_first_stage[0] = '\0';
-+    data->amcl_auxiliary_first_text[0] = '\0';
-+    data->amcl_auxiliary_first_error = EGL_SUCCESS;
++    data->cmcl_auxiliary_first_stage[0] = '\0';
++    data->cmcl_auxiliary_first_text[0] = '\0';
++    data->cmcl_auxiliary_first_error = EGL_SUCCESS;
 +    if (!OPENHARMONY_GLES_ValidatePbufferSize(_this, data->pending_width, data->pending_height)) {
 +        data->pending_width = data->pending_height = 0;
 +        OPENHARMONY_SendGeometryEvents(window, data->surface_width, data->surface_height);
@@ -1576,9 +1576,9 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      const bool was_current = SDL_GL_GetCurrentWindow() == window;
 -    const int old_has_swap_interval = data->has_swap_interval;
 -    const int old_swap_interval = data->swap_interval;
-+    data->amcl_auxiliary_current_surface = was_current ? old_surface : EGL_NO_SURFACE;
-+    data->amcl_auxiliary_candidate = SDL_EGL_CreateOffscreenSurface(_this, data->pending_width, data->pending_height);
-+    if (data->amcl_auxiliary_candidate == EGL_NO_SURFACE) {
++    data->cmcl_auxiliary_current_surface = was_current ? old_surface : EGL_NO_SURFACE;
++    data->cmcl_auxiliary_candidate = SDL_EGL_CreateOffscreenSurface(_this, data->pending_width, data->pending_height);
++    if (data->cmcl_auxiliary_candidate == EGL_NO_SURFACE) {
 +        const EGLint error = _this->egl_data->eglGetError();
 +        SDL_EGL_SetErrorEx("OpenHarmony: unable to resize auxiliary pbuffer", "eglCreatePbufferSurface", error);
 +        OPENHARMONY_RememberAuxiliaryFailure(data, "auxiliary-resize-create", error);
@@ -1586,7 +1586,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 +        return OPENHARMONY_FinishAuxiliaryResizeFailure(_this, window, data);
 +    }
 +    int actual_width = 0, actual_height = 0;
-+    if (!OPENHARMONY_GLES_ValidatePbufferSurface(_this, data->amcl_auxiliary_candidate,
++    if (!OPENHARMONY_GLES_ValidatePbufferSurface(_this, data->cmcl_auxiliary_candidate,
 +            data->pending_width, data->pending_height, &actual_width, &actual_height)) {
 +        OPENHARMONY_RememberAuxiliaryFailure(data, "auxiliary-resize-validation", 0);
 +        return OPENHARMONY_FinishAuxiliaryResizeFailure(_this, window, data);
@@ -1621,14 +1621,14 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 -    data->surface_height = new_height;
 +        if (!context) context = SDL_GL_GetCurrentContext();
 +        EGLint error = EGL_SUCCESS;
-+        if (!context || !SDL_EGL_MakeCurrentWithError(_this, data->amcl_auxiliary_candidate, context, &error)) {
++        if (!context || !SDL_EGL_MakeCurrentWithError(_this, data->cmcl_auxiliary_candidate, context, &error)) {
 +            if (!context) SDL_SetError("OpenHarmony: current auxiliary window has no context");
 +            OPENHARMONY_RememberAuxiliaryFailure(data, "auxiliary-resize-bind", error);
 +            if (OPENHARMONY_GLES_IsFatalContextError(error)) return OPENHARMONY_RetainAuxiliaryFailure(window, data);
 +            data->has_swap_interval = old_has_interval; data->swap_interval = old_interval;
 +            return OPENHARMONY_FinishAuxiliaryResizeFailure(_this, window, data);
 +        }
-+        data->amcl_auxiliary_current_surface = data->amcl_auxiliary_candidate;
++        data->cmcl_auxiliary_current_surface = data->cmcl_auxiliary_candidate;
 +        data->has_swap_interval = 0;
 +        if (!OPENHARMONY_GLES_ReplaySwapIntervalWithError(_this, window, false, &error)) {
 +            OPENHARMONY_RememberAuxiliaryFailure(data, "auxiliary-resize-interval", error);
@@ -1638,7 +1638,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 +                /* 首错保持 interval；回绑失败时新面仍 current，绝不能把它交给销毁器。 */
 +                return OPENHARMONY_RetainAuxiliaryFailure(window, data);
 +            }
-+            data->amcl_auxiliary_current_surface = old_surface;
++            data->cmcl_auxiliary_current_surface = old_surface;
 +            data->has_swap_interval = old_has_interval; data->swap_interval = old_interval;
 +            return OPENHARMONY_FinishAuxiliaryResizeFailure(_this, window, data);
 +        }
@@ -1649,14 +1649,14 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
 +        if (was_current) {
 +            EGLint restore_error = EGL_SUCCESS;
 +            if (SDL_EGL_MakeCurrentWithError(_this, old_surface, context, &restore_error)) {
-+                data->amcl_auxiliary_current_surface = old_surface;
++                data->cmcl_auxiliary_current_surface = old_surface;
 +                data->has_swap_interval = old_has_interval; data->swap_interval = old_interval;
 +            }
 +        }
 +        return OPENHARMONY_RetainAuxiliaryFailure(window, data);
 +    }
-+    data->egl_surface = data->amcl_auxiliary_candidate;
-+    data->amcl_auxiliary_candidate = EGL_NO_SURFACE;
++    data->egl_surface = data->cmcl_auxiliary_candidate;
++    data->cmcl_auxiliary_candidate = EGL_NO_SURFACE;
 +    data->surface_width = actual_width; data->surface_height = actual_height;
      data->egl_config_id = ((SDL_VideoData *)_this->internal)->pinned_egl_config_id;
 -    data->pending_width = 0;
@@ -1768,10 +1768,10 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      SDL_VideoData *videodata = _this ? (SDL_VideoData *)_this->internal : NULL;
      const OPENHARMONY_WindowRole role = data->role;
      const SDL_WindowID window_id = window->id;
-     const Uint64 generation = data->amcl_generation;
+     const Uint64 generation = data->cmcl_generation;
 +#ifdef SDL_VIDEO_OPENGL_EGL
 +    /* 失败事务已登记持久保留链；SDL 核心仍可释放外层窗口，但不能丢掉驱动句柄。 */
-+    if (data->amcl_auxiliary_retained) {
++    if (data->cmcl_auxiliary_retained) {
 +        window->internal = NULL;
 +        return;
 +    }
@@ -1783,7 +1783,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
          /* Destroying a surface current on another thread is undefined. The
           * backend refuses the teardown and requests a process restart; leaking
           * this small object until exit is safer than UAF in EGL/BufferQueue. */
-         SDL_setenv_unsafe("AMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
+         SDL_setenv_unsafe("CMCL_RENDERER_REQUIRES_PROCESS_RESTART", "1", 1);
          if (videodata) {
              videodata->renderer_fatal = true;
          }
@@ -1794,7 +1794,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
           * this window.  Clearing the slot first would make the teardown
           * helper lose the live WindowID and leave held buttons latched. */
          if (role == OPENHARMONY_WINDOW_PRESENTED) {
-             OPENHARMONY_AMCL_SetPresentedActive(false);
+             OPENHARMONY_CMCL_SetPresentedActive(false);
          }
          window = SDL_GetWindowFromID(window_id);
          if (!window || !window->internal) {
@@ -1822,7 +1822,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      }
  
 @@ -994,87 +1051,92 @@
-                 OPENHARMONY_AMCL_SetPresentedActive(false);
+                 OPENHARMONY_CMCL_SetPresentedActive(false);
                  if (videodata && was_presented_slot &&
                      videodata->presented_window == window) {
                      videodata->presented_window = NULL;
@@ -1845,7 +1845,7 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      if (role == OPENHARMONY_WINDOW_PRESENTED) {
          const bool was_presented_slot =
              videodata && videodata->presented_window == window;
-         OPENHARMONY_AMCL_SetPresentedActive(false);
+         OPENHARMONY_CMCL_SetPresentedActive(false);
          window = SDL_GetWindowFromID(window_id);
          if (!window || !window->internal) {
              /* The release path may have synchronously destroyed this window;
@@ -1862,13 +1862,13 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
  #ifdef SDL_VIDEO_OPENGL_EGL
      if (data->egl_surface != EGL_NO_SURFACE) {
          if (role == OPENHARMONY_WINDOW_PRESENTED) {
-             if (!OPENHARMONY_AMCL_RetirePresentedSurface(_this, data, data->egl_surface)) {
+             if (!OPENHARMONY_CMCL_RetirePresentedSurface(_this, data, data->egl_surface)) {
                  window->internal = NULL;
                  return; /* Keep the driver resource, lease and token together until process exit. */
              }
          } else {
 -            SDL_EGL_DestroySurface(_this, data->egl_surface);
-+            data->amcl_auxiliary_first_stage[0] = '\0';
++            data->cmcl_auxiliary_first_stage[0] = '\0';
 +            if (!OPENHARMONY_RetireAuxiliarySurface(_this, data, &data->egl_surface, "auxiliary-window-retire")) {
 +                window->internal = NULL;
 +                (void)OPENHARMONY_RetainAuxiliaryFailure(window, data);
@@ -1879,13 +1879,13 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      }
  #endif
  
-     if (role == OPENHARMONY_WINDOW_PRESENTED && !OPENHARMONY_AMCL_ReleasePresentation(data)) {
+     if (role == OPENHARMONY_WINDOW_PRESENTED && !OPENHARMONY_CMCL_ReleasePresentation(data)) {
          window->internal = NULL;
          return;
      }
-     OPENHARMONY_AMCL_ReleasePendingNativeWindowLease(data);
+     OPENHARMONY_CMCL_ReleasePendingNativeWindowLease(data);
      if (role == OPENHARMONY_WINDOW_PRESENTED) {
-         OPENHARMONY_AMCL_ReleaseNativeWindowLease(data);
+         OPENHARMONY_CMCL_ReleaseNativeWindowLease(data);
          if (videodata) {
              videodata->presented_destroy++;
          }
@@ -1961,18 +1961,18 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.h b/src/video/openharmo
      SDL_ThreadID owner_thread;
      SDL_GLContext last_context;
      bool is_current;
-     bool amcl_last_swap_presented; /* 实際呈现证据；EGL成功但暂缓时为false。 */
+     bool cmcl_last_swap_presented; /* 实際呈现证据；EGL成功但暂缓时为false。 */
  #ifdef SDL_VIDEO_OPENGL_EGL
      EGLSurface egl_surface;
-+    /* AMCL：resize 在提交前同时拥有旧面和候选面。终局保留链持有整个 WindowData，
++    /* CMCL：resize 在提交前同时拥有旧面和候选面。终局保留链持有整个 WindowData，
 +     * 即使 SDL 核心释放 SDL_Window，也不会丢掉任一驱动句柄或第一次失败证据。 */
-+    EGLSurface amcl_auxiliary_candidate;
-+    EGLSurface amcl_auxiliary_current_surface;
-+    bool amcl_auxiliary_retained;
-+    struct SDL_WindowData *amcl_auxiliary_retained_next;
-+    EGLint amcl_auxiliary_first_error;
-+    char amcl_auxiliary_first_stage[64];
-+    char amcl_auxiliary_first_text[256];
++    EGLSurface cmcl_auxiliary_candidate;
++    EGLSurface cmcl_auxiliary_current_surface;
++    bool cmcl_auxiliary_retained;
++    struct SDL_WindowData *cmcl_auxiliary_retained_next;
++    EGLint cmcl_auxiliary_first_error;
++    char cmcl_auxiliary_first_stage[64];
++    char cmcl_auxiliary_first_text[256];
      EGLContext egl_context; // We use this to preserve the context when losing focus
      int has_swap_interval;  // Save/Restore the swap interval / vsync
      int swap_interval;
@@ -1981,31 +1981,31 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.h b/src/video/openharmo
      void *native_xcomponent;
      void *native_window;
  
-     // --- AMCL host-injected window lifecycle (see SDL_openharmonyamcl.c) ---
+     // --- CMCL host-injected window lifecycle (see SDL_openharmonycmcl.c) ---
      // Which broker publication generation this window has fully adopted; 0
      // until the first valid broker snapshot is committed.
      // Compared against the broker's lock-free peek once per event pump.
-     Uint64 amcl_generation;
+     Uint64 cmcl_generation;
      // Set while the host has no usable surface (or a rebuild is incomplete):
      // swaps fail fast instead of touching a retired buffer queue.
-     bool amcl_surface_suspended;
+     bool cmcl_surface_suspended;
      /* Opaque ABI-v2 broker token. It is owned only by the presented role. */
      const void *native_window_lease_broker;
      bool native_window_lease_owned;
      Uint64 native_window_lease_generation;
      /* Logical presented GL session. Lease copies never own or release this token. */
-     AMCL_PresentationOwner presentation;
-     void *amcl_pending_native_window;
-     const void *amcl_pending_lease_broker;
-     bool amcl_pending_lease_owned;
-     Uint64 amcl_pending_generation;
-     int amcl_pending_width;
-     int amcl_pending_height;
-     bool amcl_recovery_in_progress;
+     CMCL_PresentationOwner presentation;
+     void *cmcl_pending_native_window;
+     const void *cmcl_pending_lease_broker;
+     bool cmcl_pending_lease_owned;
+     Uint64 cmcl_pending_generation;
+     int cmcl_pending_width;
+     int cmcl_pending_height;
+     bool cmcl_recovery_in_progress;
      // A surface rebuild was interrupted after this thread already unbound its
      // GL context; lets the same thread resume the rebuild on the next pump.
-     SDL_GLContext amcl_resume_context;
-     SDL_ThreadID amcl_resume_thread;
+     SDL_GLContext cmcl_resume_context;
+     SDL_ThreadID cmcl_resume_thread;
  };
  
  #endif // SDL_openharmonywindow_h_

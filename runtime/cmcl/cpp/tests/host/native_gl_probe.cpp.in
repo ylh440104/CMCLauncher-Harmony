@@ -144,7 +144,7 @@ void* dlsym(void*,const char* name){
     return reinterpret_cast<void*>(gpu::unexpected);
 }
 int main(int argc,char** argv){
-    using namespace amcl::desktop;
+    using namespace cmcl::desktop;
     const std::string mode=argc>1?argv[1]:"early";
     gpu::configureEnvironment(mode=="late" || mode=="missing"?nullptr:"1");
     OHOS::glHook=&OHOS::noContextHook;
@@ -156,7 +156,7 @@ int main(int argc,char** argv){
         CHECK(NativeGlProc("glGetString")==reinterpret_cast<void*>(gpu::glString));
         const auto cap=QueryNativeGlCapability(true,false);
         CHECK(cap.ready && cap.version=="4.2 fixture" && cap.pixelVerified && cap.cleanupComplete);
-        CHECK(cap.renderDiagnostics.find("AMCL_DESKTOP_RENDER_PROBE_V3")!=std::string::npos && gpu::wrapperCalls==0);
+        CHECK(cap.renderDiagnostics.find("CMCL_DESKTOP_RENDER_PROBE_V3")!=std::string::npos && gpu::wrapperCalls==0);
         CHECK(gpu::contexts==0 && gpu::surfaces==0);
         std::cout<<"native-gl-probe PASS "<<mode<<'\n';return 0;
     }

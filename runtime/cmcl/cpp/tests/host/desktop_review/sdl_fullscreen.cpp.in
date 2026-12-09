@@ -67,9 +67,9 @@ struct SDL_VideoDevice {
     bool (*SyncWindow)(SDL_VideoDevice*, SDL_Window*) = nullptr;
 };
 
-static AmclDesktopSnapshot host_facts;
-static SDL_DisplayID displays[AMCL_DESKTOP_MAX_DISPLAYS];
-static Sint64 native_displays[AMCL_DESKTOP_MAX_DISPLAYS];
+static CmclDesktopSnapshot host_facts;
+static SDL_DisplayID displays[CMCL_DESKTOP_MAX_DISPLAYS];
+static Sint64 native_displays[CMCL_DESKTOP_MAX_DISPLAYS];
 static SDL_VideoDisplay *test_displays[2];
 static SDL_Window *mouse_focus, *presented_window;
 static SDL_VideoDevice video_device;
@@ -162,13 +162,13 @@ static SDL_Window *SDL_GetWindowFromID(SDL_WindowID id)
 {
     return presented_window && presented_window->id == id ? presented_window : nullptr;
 }
-static void OPENHARMONY_AMCL_UpdatePresentedForeground() {}
+static void OPENHARMONY_CMCL_UpdatePresentedForeground() {}
 static void SDL_SendDropFile(SDL_Window*, const char*, const char*) {}
 static void SDL_SendDropComplete(SDL_Window*) {}
-static int amclDecodeDesktopDrop(const char*, size_t, const char**, size_t) { return 0; }
+static int cmclDecodeDesktopDrop(const char*, size_t, const char**, size_t) { return 0; }
 static int32_t TakeDrop(char*, size_t) { return 0; }
 static void SyncDisplays(bool) {}
-static void PumpGamepads(const AmclDesktopHostV1*) {}
+static void PumpGamepads(const CmclDesktopHostV1*) {}
 
 // SDL common 夹具仅替代平台查询和回调。宿主模式下任何直接切显示模式都会在断言中暴露。
 #define SDL_copyp(to, from) (*(to) = *(from))
@@ -214,13 +214,13 @@ static void SDL_FinalizeDisplayMode(SDL_DisplayMode*) {}
 static void SDL_SendDisplayEvent(SDL_VideoDisplay*, int, int, int) {}
 static Uint64 Submit(Sint32 kind, Sint32 enabled, Sint32 display, Sint32, Sint32, const char*)
 {
-    if (kind != AMCL_DESKTOP_FULLSCREEN || queue_reject) return 0;
+    if (kind != CMCL_DESKTOP_FULLSCREEN || queue_reject) return 0;
     target_fullscreen = enabled;
     target_display = display;
     ++submits;
     return ++last_submitted;
 }
-static void Snapshot(AmclDesktopSnapshot *facts) { *facts = host_facts; }
+static void Snapshot(CmclDesktopSnapshot *facts) { *facts = host_facts; }
 static Uint64 Epoch() { return host_facts.completed; }
 static int32_t WaitEvents(Uint64, Sint64 timeout)
 {
@@ -239,13 +239,13 @@ static int32_t WaitEvents(Uint64, Sint64 timeout)
     }
     return 0;
 }
-static const AmclDesktopHostV1 host = {
-    AMCL_DESKTOP_HOST_MAGIC, sizeof(AmclDesktopHostV1), 1,
+static const CmclDesktopHostV1 host = {
+    CMCL_DESKTOP_HOST_MAGIC, sizeof(CmclDesktopHostV1), 1,
     Submit, Snapshot, nullptr, nullptr, nullptr, nullptr, Epoch, WaitEvents, nullptr, TakeDrop,
 };
-static const AmclDesktopHostV1 *DesktopHost() { return host_available ? &host : nullptr; }
+static const CmclDesktopHostV1 *DesktopHost() { return host_available ? &host : nullptr; }
 
-static bool ReconcileFullscreen(SDL_Window *window, const AmclDesktopSnapshot *facts);
+static bool ReconcileFullscreen(SDL_Window *window, const CmclDesktopSnapshot *facts);
 @PRODUCTION@
 
 static SDL_FullscreenResult HostFullscreen(SDL_VideoDevice*, SDL_Window *window, SDL_VideoDisplay *display,

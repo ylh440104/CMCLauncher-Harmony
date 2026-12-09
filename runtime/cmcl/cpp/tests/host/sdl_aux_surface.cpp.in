@@ -1,6 +1,6 @@
 // 验证实际owner的物理surface登记与EGL/broker联检；仅系统边界使用可控桩。
 #include "graphics_features.h"
-#include "amcl_native_window_lease_broker_abi.h"
+#include "cmcl_native_window_lease_broker_abi.h"
 #include <cstdlib>
 #include <cstdio>
 #define EGL_DRAW 0x3059
@@ -8,12 +8,12 @@
 #define assert(v) do { if(!(v)){std::fprintf(stderr,"line=%d failed: %s\n",__LINE__,#v);std::exit(7);} }while(0)
 static void* display=(void*)1;static void* context=(void*)2;static void* draw=(void*)3;
 static bool brokerReady=true;static int brokerCalls=0;
-static AmclNativeWindowLeaseBrokerV2 broker{};
-static const AmclNativeWindowLeaseBrokerV2* amclWindowHostGetBroker(){return &broker;}
+static CmclNativeWindowLeaseBrokerV2 broker{};
+static const CmclNativeWindowLeaseBrokerV2* cmclWindowHostGetBroker(){return &broker;}
 static int identity(void*w,uint64_t generation,uint64_t token,uint64_t epoch){
     ++brokerCalls;return brokerReady&&w==(void*)4&&generation==7&&token==8&&epoch==9;
 }
-namespace amcl::graphics {
+namespace cmcl::graphics {
 struct Delegate { int(*commitContext)(uint64_t,void*);int(*retireContext)(void*); };
 struct GraphicsRuntimeBinding {
     GraphicsFeatureState* features;Delegate* delegate=nullptr;
@@ -26,7 +26,7 @@ struct GraphicsRuntimeBinding {
 @ATTACHED@
 }
 int main(){
-    using namespace amcl::graphics;
+    using namespace cmcl::graphics;
     GraphicsFeatureState features;GraphicsRuntimeBinding runtime{&features};
     runtime.egl.eglGetCurrentDisplay=[](){return display;};runtime.egl.eglGetCurrentContext=[](){return context;};
     runtime.egl.eglGetCurrentSurface=[](int which){assert(which==EGL_DRAW);return draw;};
@@ -34,7 +34,7 @@ int main(){
     EglContextState window;window.display=display;window.context=context;window.surface=draw;
     window.nativeWindow=(void*)4;window.parkingSurface=(void*)5;window.contextPermit=6;window.contextOwnerTid=21;
     features.contextPermits[6]=nullptr;std::string error;
-    AmclSdlAuxRequestV1 proof{};proof.processId=11;proof.display=display;proof.context=context;proof.drawSurface=draw;
+    CmclSdlAuxRequestV1 proof{};proof.processId=11;proof.display=display;proof.context=context;proof.drawSurface=draw;
     proof.nativeWindow=(void*)4;proof.contextPermit=6;proof.generation=7;proof.presentationToken=8;proof.resourceEpoch=9;
     assert(!VerifiedPresentingEgl(runtime,proof));
     assert(!created(runtime,window,false,true,error));assert(features.presentingSurfaces.empty());
@@ -49,7 +49,7 @@ int main(){
     features.contextPermits[16]=(void*)12;auto worker=proof;worker.contextPermit=16;worker.context=(void*)12;worker.drawSurface=(void*)13;
     context=(void*)12;draw=(void*)13;assert(!VerifiedPresentingEgl(runtime,worker));context=window.context;draw=window.surface;
     brokerReady=false;assert(!VerifiedPresentingEgl(runtime,proof));brokerReady=true;
-    broker.structSize=AMCL_NATIVE_WINDOW_LEASE_BROKER_V2_GEOMETRY_SIZE;assert(!VerifiedPresentingEgl(runtime,proof));broker.structSize=sizeof(broker);
+    broker.structSize=CMCL_NATIVE_WINDOW_LEASE_BROKER_V2_GEOMETRY_SIZE;assert(!VerifiedPresentingEgl(runtime,proof));broker.structSize=sizeof(broker);
     // 错误线程不得撤销正常owner；合法退休开始即撤销，即使真实driver随后失败。
     assert(features.sdlAux.policy.configure(11,20,30,41,42)>0);assert(features.sdlAux.policy.publishVerified(proof,21)>0);
     retiringSurface(runtime,window,22);assert(VerifiedPresentingEgl(runtime,proof));

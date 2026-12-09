@@ -30,9 +30,9 @@ int clock_gettime(int,timespec* out){const auto ns=std::chrono::duration_cast<st
 #define LOG_TAG "GLFW_COMPAT"
 struct GLFWwindow{uint64_t windowId=42;double cursorX=100,cursorY=50;void(*cursorPosCb)(GLFWwindow*,double,double)=nullptr;};
 GLFWwindow* g_currentWindow=nullptr;
-static amcl::input::GlfwSourcePlaneAggregate g_sourcePlaneAggregate;
+static cmcl::input::GlfwSourcePlaneAggregate g_sourcePlaneAggregate;
 // 本目标关闭trace；窗口callback/body仍逐字生产，日志writer只作宿主链接边缘。
-void amclExternalLogWrite(int,const char*,const char*,...){}
+void cmclExternalLogWrite(int,const char*,const char*,...){}
 @LOOK_CALLBACK@
 
 // 唯一被控制的是既有deadline调度边缘：可用但此场景不自动推进idle tick，确保UP
@@ -44,7 +44,7 @@ std::once_flag s_lookIdleOnce;
 std::atomic<bool> s_lookIdleWorkerReady{false};
 std::mutex s_lookMutex;
 int s_lookIdleCond=0,idleSignals=0;
-int64_t s_lookIdleDeadlineNs[AMCL_INPUT_SOURCE_COUNT]{};
+int64_t s_lookIdleDeadlineNs[CMCL_INPUT_SOURCE_COUNT]{};
 constexpr int64_t kLookIdleFlushDelayNs=20000000;
 void lookInitIdleWorker(){s_lookIdleWorkerReady.store(true,std::memory_order_release);}
 void pthread_once(std::once_flag* flag,void(*init)()){std::call_once(*flag,init);}
@@ -52,7 +52,7 @@ void pthread_cond_signal(int*){++idleSignals;}
 std::atomic<uint64_t> s_invalidLookDeltaCount{0};
 bool finitePair(double x,double y){return std::isfinite(x)&&std::isfinite(y);}
 bool firstOrPowerOfTwo(uint64_t n){return n==1||(n&(n-1))==0;}
-#define AMCL_LOG_E(...) ((void)0)
+#define CMCL_LOG_E(...) ((void)0)
 @REAL_LOOK_FUNCTIONS@
 @TOUCH_PRODUCTION@
 
@@ -74,24 +74,24 @@ int main(){
     // 初始化。只关闭它的“通知即自动pump”记录模式，模拟真实低帧晚消费，不造Ready。
     CHECK(initializeSourceFixture());sourceFixtureReady=false;
     // 真实callback已改为从进程公告解析，宿主也在基线准备时发布实际owner而非借本地getter。
-    amclLookExecutionPublishV1();
+    cmclLookExecutionPublishV1();
     GLFWwindow window;window.cursorPosCb=nativeLookMoved;g_currentWindow=&window;
     inputBridge_glfwSetTargetV1(reinterpret_cast<uint64_t>(&window),1,42);
     inputBridge_glfwSetActive(&window,1);inputBridge_setLookPrefixCallbackV1(bridgeLookPrefixCallback);
-    const auto* look=amclLookExecutionGetPortV1();CHECK(look);
-    const AmclLookPolicyV1 policy{sizeof(policy),0,1,.1,0};CHECK(look->applyPolicy(1,&policy)==0);
+    const auto* look=cmclLookExecutionGetPortV1();CHECK(look);
+    const CmclLookPolicyV1 policy{sizeof(policy),0,1,.1,0};CHECK(look->applyPolicy(1,&policy)==0);
     TouchInteractionConfig config;
     CHECK(ohos_set_control_schema_v3(nullptr,0,1000,1000,1,.18f,3,&config)>0);
 
     // 无离散动作也须每MOVE封并运输；正常UP只补原tail，晚消费仍保留MOVE和尾prefix。
-    const auto before=amcl::input::SourceLookPipelineSnapshot();
+    const auto before=cmcl::input::SourceLookPipelineSnapshot();
     nativeTouch(OH_NATIVEXCOMPONENT_DOWN,0,500,500);
     CHECK(s_schemaFingers[0].role==SCHEMA_FINGER_LOOK);
     nativeTouch(OH_NATIVEXCOMPONENT_MOVE,0,600,550);
-    const auto afterMove=amcl::input::SourceLookPipelineSnapshot();
+    const auto afterMove=cmcl::input::SourceLookPipelineSnapshot();
     CHECK(afterMove.accepted>before.accepted&&afterMove.backlogDx>0&&window.cursorX==100&&cursorCallbacks==0);
     nativeTouch(OH_NATIVEXCOMPONENT_UP,0,600,550);
-    const auto afterUp=amcl::input::SourceLookPipelineSnapshot();
+    const auto afterUp=cmcl::input::SourceLookPipelineSnapshot();
     CHECK(s_schemaFingers[0].role==SCHEMA_FINGER_NONE);
     pumpNativeLook(window);
     CHECK(window.cursorX==200&&window.cursorY==100&&cursorCallbacks==2);
@@ -102,9 +102,9 @@ int main(){
     const double cachedX=window.cursorX,cachedY=window.cursorY;const int callbacks=cursorCallbacks;
     nativeTouch(OH_NATIVEXCOMPONENT_DOWN,1,500,500);
     nativeTouch(OH_NATIVEXCOMPONENT_MOVE,1,650,520);
-    const auto beforeCancel=amcl::input::SourceLookPipelineSnapshot();CHECK(beforeCancel.backlogDx>0);
+    const auto beforeCancel=cmcl::input::SourceLookPipelineSnapshot();CHECK(beforeCancel.backlogDx>0);
     nativeTouch(OH_NATIVEXCOMPONENT_CANCEL,1,650,520);
-    const auto afterCancel=amcl::input::SourceLookPipelineSnapshot();
+    const auto afterCancel=cmcl::input::SourceLookPipelineSnapshot();
     CHECK(s_schemaFingers[1].role==SCHEMA_FINGER_NONE);
     pumpNativeLook(window);
     // 已发布运输记录仍可被消费为零贡献票；合同取消的是旧运动，不能把一次相同坐标

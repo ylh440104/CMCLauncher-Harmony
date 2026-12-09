@@ -9,16 +9,16 @@
 #include <thread>
 static bool sealed=false,failWrite=false;static int writes=0;static void* providerLibrary=nullptr;
 static std::mutex backendPublicationMutex;
-namespace amcl::envslot {struct Registry{bool Sealed()const{return sealed;}};Registry& ProcessRegistry(){static Registry registry;return registry;}}
+namespace cmcl::envslot {struct Registry{bool Sealed()const{return sealed;}};Registry& ProcessRegistry(){static Registry registry;return registry;}}
 int BoundarySetenv(const char* key,const char* value,int overwrite){++writes;if(failWrite)return -1;return ::setenv(key,value,overwrite);}
 #define setenv BoundarySetenv
-namespace amcl::graphics {
+namespace cmcl::graphics {
 @PUBLISHER@
 }
 #undef setenv
 void Require(bool ok,const char* name){if(!ok)throw std::runtime_error(name);std::cout<<"PASS "<<name<<'\n';}
 int main(){
-    using amcl::graphics::PublishMobileGlDirectVulkanBeforeLoad;std::string error;
+    using cmcl::graphics::PublishMobileGlDirectVulkanBeforeLoad;std::string error;
     unsetenv("MOBILEGL_BACKEND_TYPE");writes=0;
     Require(PublishMobileGlDirectVulkanBeforeLoad(error)&&writes==1&&std::strcmp(std::getenv("MOBILEGL_BACKEND_TYPE"),"DirectVulkan")==0,"missing-value-before-load-published");
     const char* original=std::getenv("MOBILEGL_BACKEND_TYPE");sealed=true;writes=0;

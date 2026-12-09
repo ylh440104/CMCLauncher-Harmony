@@ -1,4 +1,4 @@
-From: AMCL <LZZLHY>
+From: CMCL <LZZLHY>
 Date: 2026-06-24
 Subject: [PATCH] osmesa: 把 zink 驱动链进 OSMesa target（启用 GL-on-Vulkan 离屏路径）
 

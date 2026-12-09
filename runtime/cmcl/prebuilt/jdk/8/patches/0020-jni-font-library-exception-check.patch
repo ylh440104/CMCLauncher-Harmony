@@ -4,7 +4,7 @@
     first loaded */
  JavaVM *jvm;
  
-+/* AMCL：只缓存完整成功的布尔结果，绝不缓存线程私有JNIEnv或半初始化状态。
++/* CMCL：只缓存完整成功的布尔结果，绝不缓存线程私有JNIEnv或半初始化状态。
 + * 原子load是成功后的唯一开销；冷初始化可并发，各自使用当前线程env，不持锁跨Java。
 + */
 +static jint awtHeadlessState = -1;
@@ -91,7 +91,7 @@
 +    return value;
 +}
 +
-+/* AMCL：OnLoad失败返回JNI_ERR并保留首个Java异常；NULL-only是明确协议错误，不能报成功。 */
++/* CMCL：OnLoad失败返回JNI_ERR并保留首个Java异常；NULL-only是明确协议错误，不能报成功。 */
 +#define CHECK_AWT_LOAD(env, condition, message) \
 +    do { \
 +        if ((*env)->ExceptionCheck(env) || !(condition)) { \

@@ -7,10 +7,10 @@
 #include "events/SDL_keyboard_c.h"
 #include "events/SDL_mouse_c.h"
 #include "events/SDL_touch_c.h"
-#include "SDL_amclinputcontrol_c.h"
-#include "SDL_amclpresentation.h"
+#include "SDL_cmclinputcontrol_c.h"
+#include "SDL_cmclpresentation.h"
 /* dummy video 没有 OHOS 窗口私有对象；只声明真实文本回执会查询的宿主边缘字段。 */
-struct SDL_WindowData { const void *native_window_lease_broker; Uint64 amcl_generation; int role; };
+struct SDL_WindowData { const void *native_window_lease_broker; Uint64 cmcl_generation; int role; };
 #include "control_delivery_client.h"
 #include "input/delivery/look_execution_client.h"
 #include <stdio.h>
@@ -33,69 +33,69 @@ static void setFixtureHostDescriptor(void) {
  char descriptor[128];
 #ifdef _WIN32
  snprintf(descriptor,sizeof(descriptor),"1:%u:%lu:1",(unsigned)_getpid(),(unsigned long)GetCurrentThreadId());
- _putenv_s("AMCL_SDL_HOST_RUNTIME",descriptor);
+ _putenv_s("CMCL_SDL_HOST_RUNTIME",descriptor);
 #else
  snprintf(descriptor,sizeof(descriptor),"1:%llu:%llu:1",(unsigned long long)getpid(),(unsigned long long)syscall(SYS_gettid));
- setenv("AMCL_SDL_HOST_RUNTIME",descriptor,1);
+ setenv("CMCL_SDL_HOST_RUNTIME",descriptor,1);
 #endif
 }
 /* 仅菜单位置是宿主窗口边缘提供的材料。新 look 的真实 owner/prefix 在独立夹具验证，
  * 这里不再保留已经退出的 g_look 累计模型或无活动用途的桥/mutex 替身。 */
 static double g_menuX=25,g_menuY=30;
-static SDL_Window *OPENHARMONY_AMCL_GetInputWindow(void) { return presented ? activeWindow : NULL; }
-static SDL_Window *OPENHARMONY_AMCL_GetLiveInputWindow(SDL_WindowID id) {
+static SDL_Window *OPENHARMONY_CMCL_GetInputWindow(void) { return presented ? activeWindow : NULL; }
+static SDL_Window *OPENHARMONY_CMCL_GetLiveInputWindow(SDL_WindowID id) {
     return presented && activeWindow && activeWindow->id==id ? SDL_GetWindowFromID(id) : NULL;
 }
-static SDL_Window *OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(SDL_WindowID id) {
+static SDL_Window *OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(SDL_WindowID id) {
     return activeWindow && activeWindow->id==id ? SDL_GetWindowFromID(id) : NULL;
 }
-static bool OPENHARMONY_AMCL_IsPresentedActive(void) { return presented && activeWindow; }
+static bool OPENHARMONY_CMCL_IsPresentedActive(void) { return presented && activeWindow; }
 static SDL_Scancode OPENHARMONY_ScancodeFromGlfwKey(int key) { return key==65 ? SDL_SCANCODE_A : (SDL_Scancode)key; }
 static Uint8 OPENHARMONY_ButtonFromGlfwButton(int button) { return (Uint8)(button+1); }
 static bool OPENHARMONY_TypedRelativeCaptureGranted(void) { return captureGranted; }
 static bool OPENHARMONY_ValidUtf8Bytes(const Uint8 *data, Uint32 length) { (void)data; (void)length; return true; }
 static void OPENHARMONY_RecordTextDegradation(const char *site, Uint64 *count) { (void)site; ++*count; }
 static SDL_AtomicInt host_typed_state={1};
-static Uint64 host_surface_context_generation, amcl_typed_text_degraded_editing,
-    amcl_typed_text_degraded_selection, amcl_typed_malformed_events;
+static Uint64 host_surface_context_generation, cmcl_typed_text_degraded_editing,
+    cmcl_typed_text_degraded_selection, cmcl_typed_malformed_events;
 static bool host_menu_warp_dispatching;
 static Uint64 host_menu_mode_epoch;
 static bool host_last_grabbing,host_baseline_valid,host_capture_requested,host_capture_active,host_presented_active=true;
 static double host_last_x,host_last_y;
 static Uint32 host_relative_disable_authority;
-static const AmclControlDeliveryPortV1 *host_control_port;
+static const CmclControlDeliveryPortV1 *host_control_port;
 /* look 仅为当前 consumer 的真实协议依赖；来源、数学与 prefix 验证在独立 look 夹具。 */
-static const AmclLookExecutionPortV1 *host_look_port;
+static const CmclLookExecutionPortV1 *host_look_port;
 static Uint64 host_control_consumer;
 static SDL_WindowID host_control_target;
 static SDL_ThreadID host_control_thread;
 static bool host_control_thread_valid;
 static unsigned host_control_dispatch_depth;
 @CONTEXT@
-typedef int (*OPENHARMONY_TypedNextFn)(Uint32,AMCL_BackendInputEvent *);
+typedef int (*OPENHARMONY_TypedNextFn)(Uint32,CMCL_BackendInputEvent *);
 /* 五整数legacy与完整typed字段仍按真实桥合同运输，顺序/预算/目标由生产pump判断。 */
 typedef struct OPENHARMONY_HostBridge {
  int(*NextEvent)(int*,int*,int*,int*,int*);void(*GetCursorSnapshot)(double*,double*);bool(*IsGrabbing)(void);
- Uint64(*InteractionFence)(void);int(*TypedNextThrough)(Uint32,AMCL_BackendInputEvent*,Uint64);
+ Uint64(*InteractionFence)(void);int(*TypedNextThrough)(Uint32,CMCL_BackendInputEvent*,Uint64);
  Uint64(*LegacyPeekOrder)(void);int(*LegacyNextThrough)(int*,int*,int*,int*,int*,Uint64);
  Uint64 pump_order_limit;int pump_budget;bool pump_did_read; Uint64 pending_menu_warp_order; SDL_WindowID pending_menu_warp_target;
 } OPENHARMONY_HostBridge;
 static int legacy[4096][5], legacyBegin,legacyEnd;
 static Uint64 legacyOrders[4096], frameLimit=UINT64_MAX;
-static AMCL_BackendInputEvent typed[4096];static int typedBegin,typedEnd;
+static CMCL_BackendInputEvent typed[4096];static int typedBegin,typedEnd;
 static int nextLegacy(int*t,int*a,int*b,int*c,int*d) {
  if(legacyBegin==legacyEnd)return 0;int* e=legacy[legacyBegin++];
  *t=e[0];*a=e[1];*b=e[2];*c=e[3];*d=e[4];return 1;
 }
-static int nextTyped(Uint32 backend,AMCL_BackendInputEvent*out) {
- CHECK(backend==AMCL_BACKEND_ID_SDL3);if(typedBegin==typedEnd)return 0;*out=typed[typedBegin++];return 1;
+static int nextTyped(Uint32 backend,CMCL_BackendInputEvent*out) {
+ CHECK(backend==CMCL_BACKEND_ID_SDL3);if(typedBegin==typedEnd)return 0;*out=typed[typedBegin++];return 1;
 }
 static Uint64 peekLegacyOrder(void) { return legacyBegin<legacyEnd ? legacyOrders[legacyBegin] : UINT64_MAX; }
 static Uint64 frameFence(void) { return frameLimit; }
 static int nextLegacyThrough(int*t,int*a,int*b,int*c,int*d,Uint64 limit) {
  if(peekLegacyOrder()>limit)return 0;return nextLegacy(t,a,b,c,d);
 }
-static int nextTypedThrough(Uint32 backend,AMCL_BackendInputEvent*out,Uint64 limit) {
+static int nextTypedThrough(Uint32 backend,CMCL_BackendInputEvent*out,Uint64 limit) {
  if(typedBegin==typedEnd || typed[typedBegin].sequence>limit)return 0;return nextTyped(backend,out);
 }
 static OPENHARMONY_TypedNextFn OPENHARMONY_GetTypedNext(OPENHARMONY_HostBridge* bridge) { (void)bridge;return nextTyped; }
@@ -104,23 +104,23 @@ static bool isGrabbing(void) { return grabbing; }
 static bool OPENHARMONY_ReadAndReleaseText(OPENHARMONY_HostBridge*b,Uint64 packet,Uint32 length,Uint8**out) {
  (void)b;(void)packet;(void)length;*out=NULL;return false;
 }
-static void OPENHARMONY_SendTypedCandidates(OPENHARMONY_HostBridge*b,const AMCL_BackendInputEvent*event) {(void)b;(void)event;}
+static void OPENHARMONY_SendTypedCandidates(OPENHARMONY_HostBridge*b,const CMCL_BackendInputEvent*event) {(void)b;(void)event;}
 /* capture政策已有独立测试；本夹具只提供其边缘事实，focus生命周期则执行实际正文。 */
-static void OPENHARMONY_ApplyTypedCapture(const AMCL_BackendInputEvent*event) {(void)event;}
+static void OPENHARMONY_ApplyTypedCapture(const CMCL_BackendInputEvent*event) {(void)event;}
 @PRODUCTION@
 static OPENHARMONY_HostBridge bridge={nextLegacy,getCursor,isGrabbing,frameFence,nextTypedThrough,peekLegacyOrder,nextLegacyThrough,UINT64_MAX,0,false};
 static void pushLegacy(Uint64 order,int type,int a,int b,int c,int d) {
  CHECK(legacyEnd<4096);int*e=legacy[legacyEnd];e[0]=type;e[1]=a;e[2]=b;e[3]=c;e[4]=d;legacyOrders[legacyEnd++]=order;
 }
 static void pushTyped(Uint64 order,Uint32 type,Uint32 action,int code,Uint64 device) {
- CHECK(typedEnd<4096);AMCL_BackendInputEvent*e=&typed[typedEnd++];SDL_zero(*e);
+ CHECK(typedEnd<4096);CMCL_BackendInputEvent*e=&typed[typedEnd++];SDL_zero(*e);
  e->abiVersion=1;e->structSize=sizeof(*e);e->sequence=order;e->eventType=type;e->action=action;e->code=code;e->deviceId=device;
 }
 static SDL_Event seen[8192], polled[8192];static int seenCount,queueReads,reentryMode,polledCount;
 static int drainControls(void);
 static bool rejectEvents;
-static AmclControlSnapshotV1 snapshot(void) {
- AmclControlSnapshotV1 value;SDL_zero(value);value.size=sizeof(value);
+static CmclControlSnapshotV1 snapshot(void) {
+ CmclControlSnapshotV1 value;SDL_zero(value);value.size=sizeof(value);
  CHECK(host_control_port&&host_control_consumer&&host_control_port->snapshot(host_control_consumer,&value)==0);return value;
 }
 static bool keyHeld(SDL_Scancode key) { int count=0;const bool*actual=SDL_GetKeyboardState(&count);CHECK(count==SDL_SCANCODE_COUNT);return actual[key]; }
@@ -133,7 +133,7 @@ static bool SDLCALL watcher(void*userdata,SDL_Event*event) {
  }
  int mode=reentryMode;
  if(mode==1 && event->type==SDL_EVENT_KEY_UP && event->key.scancode==SDL_SCANCODE_A) {
-  reentryMode=0;OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_B,AMCL_CONTROL_DOWN);
+  reentryMode=0;OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_B,CMCL_CONTROL_DOWN);
  } else if(mode==2 && event->type==SDL_EVENT_MOUSE_BUTTON_UP && event->button.button==SDL_BUTTON_LEFT) {
   reentryMode=0;OPENHARMONY_SendButtonFromPlane(2,99,0,activeWindow,SDL_BUTTON_RIGHT,true);
  } else if(mode==3 && (event->type==SDL_EVENT_KEY_UP || event->type==SDL_EVENT_MOUSE_BUTTON_UP)) {
@@ -152,7 +152,7 @@ static bool SDLCALL watcher(void*userdata,SDL_Event*event) {
   // 同一 watcher 分别由外层泵和直接派发触发。直接派发时只有派发深度保护在起作用。
   CHECK(host_control_dispatch_depth>0);
   CHECK((bridge.pump_budget!=0)==(mode==9));
-  reentryMode=0;pushLegacy(22,AMCL_EVENT_KEY,65,0,0,0);frameLimit=22;
+  reentryMode=0;pushLegacy(22,CMCL_EVENT_KEY,65,0,0,0);frameLimit=22;
   int unread=legacyBegin;OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
   CHECK(legacyBegin==unread&&keyHeld(SDL_SCANCODE_A));CHECK(drainControls()==0);
  }
@@ -186,18 +186,18 @@ static void resetFixture(void) {
 static void checkTraces(void) {
  const int trace[][4]={@TRACE@};resetFixture();
  for(unsigned i=0;i<sizeof(trace)/sizeof(trace[0]);++i) {
-  const int*r=trace[i];if(r[0]==1)pushLegacy(i+1,r[1]<0?AMCL_EVENT_INPUT_RESET:AMCL_EVENT_KEY,65,0,r[1],0);
-  else pushTyped(i+1,r[1]<0?AMCL_BACKEND_EVENT_RESET:AMCL_BACKEND_EVENT_KEY,
-   r[1]==0?AMCL_BACKEND_ACTION_UP:(Uint32)r[1],SDL_SCANCODE_A,0);
+  const int*r=trace[i];if(r[0]==1)pushLegacy(i+1,r[1]<0?CMCL_EVENT_INPUT_RESET:CMCL_EVENT_KEY,65,0,r[1],0);
+  else pushTyped(i+1,r[1]<0?CMCL_BACKEND_EVENT_RESET:CMCL_BACKEND_EVENT_KEY,
+   r[1]==0?CMCL_BACKEND_ACTION_UP:(Uint32)r[1],SDL_SCANCODE_A,0);
   OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
   CHECK(keyHeld(SDL_SCANCODE_A)==(r[2]!=0));CHECK(snapshot().pullCommitted==(Uint64)r[3]);
  }
  CHECK(drainControls()==9&&queueReads==9);
  resetFixture();const int mouseTrace[][4]={@MOUSE_TRACE@};
  for(unsigned i=0;i<sizeof(mouseTrace)/sizeof(mouseTrace[0]);++i) {
-  const int*r=mouseTrace[i];if(r[0]==1)pushLegacy(i+1,r[1]<0?AMCL_EVENT_INPUT_RESET:AMCL_EVENT_MOUSE_BUTTON,0,r[1],0,0);
-  else pushTyped(i+1,r[1]<0?AMCL_BACKEND_EVENT_RESET:AMCL_BACKEND_EVENT_BUTTON,
-   r[1]==0?AMCL_BACKEND_ACTION_UP:(Uint32)r[1],SDL_BUTTON_LEFT,7);
+  const int*r=mouseTrace[i];if(r[0]==1)pushLegacy(i+1,r[1]<0?CMCL_EVENT_INPUT_RESET:CMCL_EVENT_MOUSE_BUTTON,0,r[1],0,0);
+  else pushTyped(i+1,r[1]<0?CMCL_BACKEND_EVENT_RESET:CMCL_BACKEND_EVENT_BUTTON,
+   r[1]==0?CMCL_BACKEND_ACTION_UP:(Uint32)r[1],SDL_BUTTON_LEFT,7);
   OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
   CHECK((buttonsHeld()&SDL_BUTTON_LMASK)==(r[2]?SDL_BUTTON_LMASK:0));CHECK(snapshot().pullCommitted==(Uint64)r[3]);
  }
@@ -215,15 +215,15 @@ static void checkDevicesAndRetire(void) {
  resetFixture();OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_A,1);OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_B,1);
  reentryMode=1;OPENHARMONY_RetireControls(2,0,false,false);
  CHECK(!keyHeld(SDL_SCANCODE_A)&&keyHeld(SDL_SCANCODE_B));CHECK(snapshot().pullCommitted==3);
- CHECK(host_control_port->query(host_control_consumer,AMCL_CONTROL_KEY,SDL_SCANCODE_B)==1);
+ CHECK(host_control_port->query(host_control_consumer,CMCL_CONTROL_KEY,SDL_SCANCODE_B)==1);
  resetFixture();OPENHARMONY_SendButtonFromPlane(2,7,0,activeWindow,SDL_BUTTON_LEFT,true);
  OPENHARMONY_SendButtonFromPlane(2,8,0,activeWindow,SDL_BUTTON_RIGHT,true);reentryMode=2;
  OPENHARMONY_RetireControls(2,0,false,false);CHECK(buttonsHeld()==SDL_BUTTON_RMASK);CHECK(snapshot().pullCommitted==3);
- CHECK(host_control_port->query(host_control_consumer,AMCL_CONTROL_BUTTON,SDL_BUTTON_RIGHT)==1);
+ CHECK(host_control_port->query(host_control_consumer,CMCL_CONTROL_BUTTON,SDL_BUTTON_RIGHT)==1);
  /* 一次退休先摘掉键盘和按钮整批；释放键A的watcher新建按钮不得被随后二次reset清除。 */
  resetFixture();OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_A,1);OPENHARMONY_SendButtonFromPlane(2,7,0,activeWindow,SDL_BUTTON_RIGHT,true);
  reentryMode=6;OPENHARMONY_RetireControls(2,0,false,false);CHECK(!keyHeld(SDL_SCANCODE_A)&&buttonsHeld()==SDL_BUTTON_RMASK);
- CHECK(host_control_port->query(host_control_consumer,AMCL_CONTROL_BUTTON,SDL_BUTTON_RIGHT)==1&&snapshot().pullCommitted==3);
+ CHECK(host_control_port->query(host_control_consumer,CMCL_CONTROL_BUTTON,SDL_BUTTON_RIGHT)==1&&snapshot().pullCommitted==3);
  /* 原UP队列payload固定旧窗口。watcher换窗后后续旧ticket不得进入新窗口。 */
  resetFixture();OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_A,1);OPENHARMONY_SendKeyFromPlane(2,0,0,SDL_SCANCODE_B,1);
  int before=seenCount;SDL_WindowID old=activeWindow->id;reentryMode=3;OPENHARMONY_RetireControls(2,0,false,false);
@@ -258,7 +258,7 @@ static void checkReceiptsAndPolling(void) {
  CHECK(!buttonsHeld()&&snapshot().pullCommitted==0&&snapshot().stateOnly==0&&snapshot().discarded==2);
  /* synthetic touch在cache之前运行；真正RemoveMouse后必须禁止旧source重建/解引用。 */
  resetFixture();SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"1");SDL_GetMouse()->mouse_touch_events=true;
- CHECK(SDL_AddTouch(SDL_MOUSE_TOUCHID,SDL_TOUCH_DEVICE_DIRECT,"AMCL synthetic mouse touch")>=0);
+ CHECK(SDL_AddTouch(SDL_MOUSE_TOUCHID,SDL_TOUCH_DEVICE_DIRECT,"CMCL synthetic mouse touch")>=0);
  reentryMode=5;OPENHARMONY_SendButtonFromPlane(2,7,0,activeWindow,SDL_BUTTON_LEFT,true);CHECK(reentryMode==0);
  /* claimed Down尚未写cache，退休计划UP亦无cache可改；两笔都只有DISCARDED事实。 */
  CHECK(!buttonsHeld()&&snapshot().pullCommitted==0&&snapshot().stateOnly==0&&snapshot().discarded==2);
@@ -269,20 +269,20 @@ static int foreignThread(void*userdata) {
  (void)userdata;OPENHARMONY_SendKeyFromPlane(1,0,0,SDL_SCANCODE_B,1);return 0;
 }
 static void checkOrderedAndAdmission(void) {
- resetFixture();frameLimit=4;pushLegacy(1,AMCL_EVENT_KEY,SDL_SCANCODE_LSHIFT,0,1,0);
- pushTyped(2,AMCL_BACKEND_EVENT_KEY,AMCL_BACKEND_ACTION_DOWN,SDL_SCANCODE_B,0);
- pushLegacy(3,AMCL_EVENT_KEY,SDL_SCANCODE_LSHIFT,0,0,0);
- pushTyped(4,AMCL_BACKEND_EVENT_KEY,AMCL_BACKEND_ACTION_UP,SDL_SCANCODE_B,0);
- pushLegacy(6,AMCL_EVENT_KEY,SDL_SCANCODE_C,0,1,0);reentryMode=7;OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(reentryMode==0);
+ resetFixture();frameLimit=4;pushLegacy(1,CMCL_EVENT_KEY,SDL_SCANCODE_LSHIFT,0,1,0);
+ pushTyped(2,CMCL_BACKEND_EVENT_KEY,CMCL_BACKEND_ACTION_DOWN,SDL_SCANCODE_B,0);
+ pushLegacy(3,CMCL_EVENT_KEY,SDL_SCANCODE_LSHIFT,0,0,0);
+ pushTyped(4,CMCL_BACKEND_EVENT_KEY,CMCL_BACKEND_ACTION_UP,SDL_SCANCODE_B,0);
+ pushLegacy(6,CMCL_EVENT_KEY,SDL_SCANCODE_C,0,1,0);reentryMode=7;OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(reentryMode==0);
  CHECK(!keyHeld(SDL_SCANCODE_LSHIFT)&&!keyHeld(SDL_SCANCODE_B)&&!keyHeld(SDL_SCANCODE_C)&&legacyBegin==2);
  frameLimit=6;OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(keyHeld(SDL_SCANCODE_C));
- Uint64 accepted=snapshot().accepted;SDL_Thread*t=SDL_CreateThread(foreignThread,"amcl-sdl-consumer",NULL);CHECK(t);SDL_WaitThread(t,NULL);
+ Uint64 accepted=snapshot().accepted;SDL_Thread*t=SDL_CreateThread(foreignThread,"cmcl-sdl-consumer",NULL);CHECK(t);SDL_WaitThread(t,NULL);
  CHECK(snapshot().accepted==accepted&&!keyHeld(SDL_SCANCODE_B));
- presented=false;pushLegacy(7,AMCL_EVENT_KEY,65,0,1,0);int unread=legacyBegin;
+ presented=false;pushLegacy(7,CMCL_EVENT_KEY,65,0,1,0);int unread=legacyBegin;
  OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(legacyBegin==unread);
  presented=true;OPENHARMONY_RetireControls(3,0,false,true);CHECK(!keyHeld(SDL_SCANCODE_C));
- pushTyped(8,AMCL_BACKEND_EVENT_FOCUS,0,0,0);frameLimit=8;OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
- CHECK(!SDL_GetKeyboardFocus());pushTyped(9,AMCL_BACKEND_EVENT_FOCUS,1,0,0);frameLimit=9;
+ pushTyped(8,CMCL_BACKEND_EVENT_FOCUS,0,0,0);frameLimit=8;OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
+ CHECK(!SDL_GetKeyboardFocus());pushTyped(9,CMCL_BACKEND_EVENT_FOCUS,1,0,0);frameLimit=9;
  OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(SDL_GetKeyboardFocus()==activeWindow);
  puts("PASS SDL ordered fence, consumer-thread admission, unavailable target and actual focus recovery");
 }
@@ -316,7 +316,7 @@ static void checkQueueAndPullReentry(void) {
  CHECK(taken==1&&polled[0].type==SDL_EVENT_KEY_UP);
  CHECK(snapshot().pullCommitted==1&&snapshot().stateOnly==2);
  /* watcher可以读真实cache/Poll，但源队列的再入pump须等当前不可撤回交接完成。 */
- resetFixture();reentryMode=9;pushLegacy(21,AMCL_EVENT_KEY,65,0,1,0);frameLimit=21;
+ resetFixture();reentryMode=9;pushLegacy(21,CMCL_EVENT_KEY,65,0,1,0);frameLimit=21;
  OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(keyHeld(SDL_SCANCODE_A)&&legacyBegin==1);
  OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(!keyHeld(SDL_SCANCODE_A));
  CHECK(drainControls()==2&&polled[0].type==SDL_EVENT_KEY_DOWN&&polled[1].type==SDL_EVENT_KEY_UP);
@@ -334,48 +334,48 @@ static void checkQueueAndPullReentry(void) {
 static void checkConsumerRetirement(void) {
  resetFixture();Uint64 old=host_control_consumer;OPENHARMONY_SendKeyFromPlane(1,0,0,SDL_SCANCODE_A,1);
  OPENHARMONY_RetireControls(3,0,false,true);OPENHARMONY_CloseControl();OPENHARMONY_CloseControl();
- AmclControlSnapshotV1 expired;SDL_zero(expired);expired.size=sizeof(expired);
- CHECK(host_control_port->snapshot(old,&expired)==AMCL_CONTROL_STALE&&host_control_consumer==0&&!host_control_thread_valid);
+ CmclControlSnapshotV1 expired;SDL_zero(expired);expired.size=sizeof(expired);
+ CHECK(host_control_port->snapshot(old,&expired)==CMCL_CONTROL_STALE&&host_control_consumer==0&&!host_control_thread_valid);
  CHECK(OPENHARMONY_ControlReady(activeWindow->id)&&host_control_consumer!=old&&!keyHeld(SDL_SCANCODE_A));
  puts("PASS SDL exact consumer close, duplicate cleanup and fresh opaque consumer admission");
 }
 int main(void) {
  /* 真正的cold getter不初始化SDL、不借owner、不创建consumer，也不改所选描述符。 */
  CHECK(SDL_WasInit(0)==0&&host_control_port==NULL&&host_control_consumer==0);
- CHECK(SDL_AMCL_InputControlProtocolV1()==1&&SDL_AMCL_ValidateInputRuntimeV1(false));
+ CHECK(SDL_CMCL_InputControlProtocolV1()==1&&SDL_CMCL_ValidateInputRuntimeV1(false));
  CHECK(SDL_WasInit(0)==0&&host_control_port==NULL&&host_control_consumer==0);
 #ifdef _WIN32
- setFixtureHostDescriptor();_putenv_s(AMCL_CONTROL_ENV,"");
+ setFixtureHostDescriptor();_putenv_s(CMCL_CONTROL_ENV,"");
 #else
- setFixtureHostDescriptor();unsetenv(AMCL_CONTROL_ENV);
+ setFixtureHostDescriptor();unsetenv(CMCL_CONTROL_ENV);
 #endif
  CHECK(!SDL_InitSubSystem(SDL_INIT_EVENTS)&&SDL_WasInit(0)==0);
 #ifdef _WIN32
- _putenv_s(AMCL_CONTROL_ENV,"AMCLCONTROL:1:bad");
+ _putenv_s(CMCL_CONTROL_ENV,"CMCLCONTROL:1:bad");
 #else
- setenv(AMCL_CONTROL_ENV,"AMCLCONTROL:1:bad",1);
+ setenv(CMCL_CONTROL_ENV,"CMCLCONTROL:1:bad",1);
 #endif
  CHECK(!SDL_InitSubSystem(SDL_INIT_EVENTS)&&SDL_WasInit(0)==0);
 #ifdef _WIN32
- _putenv_s("AMCL_SDL_HOST_RUNTIME","");_putenv_s(AMCL_CONTROL_ENV,"");
+ _putenv_s("CMCL_SDL_HOST_RUNTIME","");_putenv_s(CMCL_CONTROL_ENV,"");
 #else
- unsetenv("AMCL_SDL_HOST_RUNTIME");unsetenv(AMCL_CONTROL_ENV);
+ unsetenv("CMCL_SDL_HOST_RUNTIME");unsetenv(CMCL_CONTROL_ENV);
 #endif
  puts("PASS SDL actual cold protocol/no-init/no-consumer and actual Init rejects missing/bad Core owner");
  SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy");CHECK(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS));
- activeWindow=SDL_CreateWindow("AMCL SDL host fixture",640,480,SDL_WINDOW_HIDDEN);CHECK(activeWindow);initialWindowId=activeWindow->id;
- replacement=SDL_CreateWindow("AMCL SDL replacement",640,480,SDL_WINDOW_HIDDEN);CHECK(replacement);
+ activeWindow=SDL_CreateWindow("CMCL SDL host fixture",640,480,SDL_WINDOW_HIDDEN);CHECK(activeWindow);initialWindowId=activeWindow->id;
+ replacement=SDL_CreateWindow("CMCL SDL replacement",640,480,SDL_WINDOW_HIDDEN);CHECK(replacement);
  CHECK(SDL_AddEventWatch(watcher,NULL));SDL_SetEventFilter(filter,NULL);
  /* 第一轮owner描述符缺席和损坏必须拒绝，输入源材料没有被READY/claim冒充消费。 */
- pushLegacy(1,AMCL_EVENT_KEY,65,0,1,0);OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(legacyBegin==0);
+ pushLegacy(1,CMCL_EVENT_KEY,65,0,1,0);OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(legacyBegin==0);
 #ifdef _WIN32
- _putenv_s(AMCL_CONTROL_ENV,"AMCLCONTROL:1:bad");
+ _putenv_s(CMCL_CONTROL_ENV,"CMCLCONTROL:1:bad");
 #else
- setenv(AMCL_CONTROL_ENV,"AMCLCONTROL:1:bad",1);
+ setenv(CMCL_CONTROL_ENV,"CMCLCONTROL:1:bad",1);
 #endif
  OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);CHECK(legacyBegin==0);
- amclControlDeliveryPublishV1();amclLookExecutionPublishV1();
- CHECK(amclLookExecutionGetPortV1()->bindSession(1)==0);CHECK(SDL_AMCL_ValidateInputRuntimeV1(true));
+ cmclControlDeliveryPublishV1();cmclLookExecutionPublishV1();
+ CHECK(cmclLookExecutionGetPortV1()->bindSession(1)==0);CHECK(SDL_CMCL_ValidateInputRuntimeV1(true));
 #ifdef _WIN32
  setFixtureHostDescriptor();
 #else

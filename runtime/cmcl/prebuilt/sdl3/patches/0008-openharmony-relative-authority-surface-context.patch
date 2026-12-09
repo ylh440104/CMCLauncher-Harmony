@@ -1,79 +1,79 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index a7e61e2..2c23e4c 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -158,6 +158,7 @@
- #define AMCL_BACKEND_EVENT_CAPTURE 6u
- #define AMCL_BACKEND_EVENT_RELATIVE 7u
- #define AMCL_BACKEND_EVENT_DEVICE 8u
-+#define AMCL_BACKEND_EVENT_SURFACE_CONTEXT 9u
- #define AMCL_BACKEND_EVENT_TEXT_SESSION 10u
- #define AMCL_BACKEND_EVENT_TEXT_COMMIT 11u
- #define AMCL_BACKEND_EVENT_TEXT_EDITING 12u
+ #define CMCL_BACKEND_EVENT_CAPTURE 6u
+ #define CMCL_BACKEND_EVENT_RELATIVE 7u
+ #define CMCL_BACKEND_EVENT_DEVICE 8u
++#define CMCL_BACKEND_EVENT_SURFACE_CONTEXT 9u
+ #define CMCL_BACKEND_EVENT_TEXT_SESSION 10u
+ #define CMCL_BACKEND_EVENT_TEXT_COMMIT 11u
+ #define CMCL_BACKEND_EVENT_TEXT_EDITING 12u
 @@ -171,12 +172,23 @@
- #define AMCL_BACKEND_RELATIVE_FLAG_MASK AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
- #define AMCL_CAPTURE_REASON_NONE 0u
- #define AMCL_CAPTURE_REASON_GRANTED 1u
-+#define AMCL_CAPTURE_REASON_MAX 8u
- #define AMCL_DEVICE_ADDED 1
- #define AMCL_DEVICE_REMOVED 2
- #define AMCL_DEVICE_CLASS_UNKNOWN 0u
- #define AMCL_DEVICE_CLASS_MOUSE 1u
- #define AMCL_DEVICE_CLASS_TOUCHPAD 2u
- #define AMCL_DEVICE_CAP_MASK 0xffu
-+#define AMCL_SURFACE_CONTEXT_FIELD_WINDOW (1u << 0)
-+#define AMCL_SURFACE_CONTEXT_FIELD_DISPLAY (1u << 1)
-+#define AMCL_SURFACE_CONTEXT_FIELD_RECT (1u << 2)
-+#define AMCL_SURFACE_CONTEXT_FIELD_DENSITY (1u << 3)
-+#define AMCL_SURFACE_CONTEXT_FIELD_TRANSFORM (1u << 4)
-+#define AMCL_SURFACE_CONTEXT_FIELD_REFRESH_RATE (1u << 5)
-+#define AMCL_SURFACE_CONTEXT_FIELD_ALL 0x3fu
-+#define AMCL_RELATIVE_DISABLE_NONE 0u
-+#define AMCL_RELATIVE_DISABLE_FOCUS_LOST 1u
-+#define AMCL_RELATIVE_DISABLE_CAPTURE_LOST 2u
- #define AMCL_BACKEND_ACTION_UP 3u
- #define AMCL_BACKEND_ACTION_DOWN 1u
- #define AMCL_BACKEND_ACTION_REPEAT 2u
-@@ -315,6 +327,12 @@ static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
+ #define CMCL_BACKEND_RELATIVE_FLAG_MASK CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
+ #define CMCL_CAPTURE_REASON_NONE 0u
+ #define CMCL_CAPTURE_REASON_GRANTED 1u
++#define CMCL_CAPTURE_REASON_MAX 8u
+ #define CMCL_DEVICE_ADDED 1
+ #define CMCL_DEVICE_REMOVED 2
+ #define CMCL_DEVICE_CLASS_UNKNOWN 0u
+ #define CMCL_DEVICE_CLASS_MOUSE 1u
+ #define CMCL_DEVICE_CLASS_TOUCHPAD 2u
+ #define CMCL_DEVICE_CAP_MASK 0xffu
++#define CMCL_SURFACE_CONTEXT_FIELD_WINDOW (1u << 0)
++#define CMCL_SURFACE_CONTEXT_FIELD_DISPLAY (1u << 1)
++#define CMCL_SURFACE_CONTEXT_FIELD_RECT (1u << 2)
++#define CMCL_SURFACE_CONTEXT_FIELD_DENSITY (1u << 3)
++#define CMCL_SURFACE_CONTEXT_FIELD_TRANSFORM (1u << 4)
++#define CMCL_SURFACE_CONTEXT_FIELD_REFRESH_RATE (1u << 5)
++#define CMCL_SURFACE_CONTEXT_FIELD_ALL 0x3fu
++#define CMCL_RELATIVE_DISABLE_NONE 0u
++#define CMCL_RELATIVE_DISABLE_FOCUS_LOST 1u
++#define CMCL_RELATIVE_DISABLE_CAPTURE_LOST 2u
+ #define CMCL_BACKEND_ACTION_UP 3u
+ #define CMCL_BACKEND_ACTION_DOWN 1u
+ #define CMCL_BACKEND_ACTION_REPEAT 2u
+@@ -315,6 +327,12 @@ static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
              } else if (event->action == 0u &&
-                        event->resetReason == AMCL_CAPTURE_REASON_GRANTED) {
+                        event->resetReason == CMCL_CAPTURE_REASON_GRANTED) {
                  reason = "capture-inactive-granted";
 +            } else if (event->action == 0u && event->code == 0 &&
-+                       event->resetReason != AMCL_CAPTURE_REASON_NONE) {
++                       event->resetReason != CMCL_CAPTURE_REASON_NONE) {
 +                reason = "capture-release-reason";
 +            } else if (event->action == 0u && event->code != 0 &&
-+                       event->resetReason > AMCL_CAPTURE_REASON_MAX) {
++                       event->resetReason > CMCL_CAPTURE_REASON_MAX) {
 +                reason = "capture-loss-reason";
              }
              break;
  
-@@ -339,6 +357,36 @@ static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
+@@ -339,6 +357,36 @@ static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
              }
              break;
  
-+        case AMCL_BACKEND_EVENT_SURFACE_CONTEXT: {
++        case CMCL_BACKEND_EVENT_SURFACE_CONTEXT: {
 +            const Uint32 valid_fields = (Uint32)(event->monotonicTimeNs & 0xffffffffu);
 +            const Uint32 transform = (Uint32)(event->monotonicTimeNs >> 32u);
 +            if (event->deviceId == 0u ||
-+                (valid_fields & ~AMCL_SURFACE_CONTEXT_FIELD_ALL) != 0u) {
++                (valid_fields & ~CMCL_SURFACE_CONTEXT_FIELD_ALL) != 0u) {
 +                reason = "surface-context-header";
-+            } else if ((valid_fields & AMCL_SURFACE_CONTEXT_FIELD_WINDOW) != 0u &&
++            } else if ((valid_fields & CMCL_SURFACE_CONTEXT_FIELD_WINDOW) != 0u &&
 +                       event->code <= 0) {
 +                reason = "surface-context-window";
-+            } else if ((valid_fields & AMCL_SURFACE_CONTEXT_FIELD_DISPLAY) != 0u &&
++            } else if ((valid_fields & CMCL_SURFACE_CONTEXT_FIELD_DISPLAY) != 0u &&
 +                       event->rawCode < 0) {
 +                reason = "surface-context-display";
-+            } else if ((valid_fields & AMCL_SURFACE_CONTEXT_FIELD_RECT) != 0u &&
++            } else if ((valid_fields & CMCL_SURFACE_CONTEXT_FIELD_RECT) != 0u &&
 +                       (event->lockState == 0u || event->resetReason == 0u)) {
 +                reason = "surface-context-rect";
-+            } else if ((valid_fields & AMCL_SURFACE_CONTEXT_FIELD_DENSITY) != 0u &&
++            } else if ((valid_fields & CMCL_SURFACE_CONTEXT_FIELD_DENSITY) != 0u &&
 +                       (isnan(event->wheelX) || isinf(event->wheelX) ||
 +                        event->wheelX <= 0.0f)) {
 +                reason = "surface-context-density";
-+            } else if ((valid_fields & AMCL_SURFACE_CONTEXT_FIELD_TRANSFORM) != 0u &&
++            } else if ((valid_fields & CMCL_SURFACE_CONTEXT_FIELD_TRANSFORM) != 0u &&
 +                       transform > 3u) {
 +                reason = "surface-context-transform";
-+            } else if ((valid_fields & AMCL_SURFACE_CONTEXT_FIELD_REFRESH_RATE) != 0u &&
++            } else if ((valid_fields & CMCL_SURFACE_CONTEXT_FIELD_REFRESH_RATE) != 0u &&
 +                       (isnan(event->wheelY) || isinf(event->wheelY) ||
 +                        event->wheelY <= 0.0f || event->wheelY > 1000.0f)) {
 +                reason = "surface-context-refresh";
@@ -81,9 +81,9 @@ index a7e61e2..2c23e4c 100644
 +            break;
 +        }
 +
-         case AMCL_BACKEND_EVENT_TEXT_SESSION:
+         case CMCL_BACKEND_EVENT_TEXT_SESSION:
              if (event->deviceId == 0u ||
-                 event->code < (Sint32)AMCL_TEXT_SESSION_STARTED ||
+                 event->code < (Sint32)CMCL_TEXT_SESSION_STARTED ||
 @@ -629,8 +677,11 @@ static bool host_last_grabbing;
  static bool host_baseline_valid;
  static bool host_capture_requested;
@@ -95,19 +95,19 @@ index a7e61e2..2c23e4c 100644
 +static Uint64 host_unclassified_relative_release_count;
  static SDL_AtomicInt host_bridge_pid;
  
- static SDL_VideoData *OPENHARMONY_AMCL_GetVideoData(void);
+ static SDL_VideoData *OPENHARMONY_CMCL_GetVideoData(void);
 @@ -714,8 +765,11 @@ static void OPENHARMONY_ResetHostBridgeForPid(void)
          host_baseline_valid = false;
          host_capture_requested = false;
          host_capture_active = false;
-+        host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
++        host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
          host_presented_active = false;
          host_deactivation_draining = false;
 +        host_surface_context_generation = 0u;
 +        host_unclassified_relative_release_count = 0u;
          host_typed_attempts = 0;
-         SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_UNRESOLVED);
-         amcl_typed_malformed_events = 0;
+         SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_UNRESOLVED);
+         cmcl_typed_malformed_events = 0;
 @@ -1494,11 +1548,17 @@ static void OPENHARMONY_PumpHostEvents(OPENHARMONY_HostBridge *bridge)
  // legacy path below has to run OPENHARMONY_ScancodeFromGlfwKey, which means the
  // same key was translated twice and the platform's own scan code was already
@@ -121,7 +121,7 @@ index a7e61e2..2c23e4c 100644
 +    }
 +    host_relative_disable_authority = authority;
 +    const bool disabled = SDL_SetRelativeMouseMode(false);
-+    host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
++    host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
 +    if (!disabled) {
          SDL_LogWarn(SDL_LOG_CATEGORY_INPUT,
 -                    "openharmony: failed to leave relative mode after host capture loss: %s",
@@ -133,23 +133,23 @@ index a7e61e2..2c23e4c 100644
      }
  
      if (SDL_GetKeyboardFocus() == window) {
-+        host_relative_disable_authority = AMCL_RELATIVE_DISABLE_FOCUS_LOST;
++        host_relative_disable_authority = CMCL_RELATIVE_DISABLE_FOCUS_LOST;
          SDL_SetKeyboardFocus(NULL);
-+        host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
++        host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
 +        if (SDL_GetRelativeMouseMode()) {
 +            OPENHARMONY_DisableRelativeModeForHostLoss(
-+                AMCL_RELATIVE_DISABLE_FOCUS_LOST);
++                CMCL_RELATIVE_DISABLE_FOCUS_LOST);
 +        }
      }
-     window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
+     window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
      if (!window) {
 @@ -1544,7 +1610,30 @@ static void OPENHARMONY_ApplyTypedCapture(
          (!host_capture_active &&
-          event->resetReason != AMCL_CAPTURE_REASON_NONE)) {
+          event->resetReason != CMCL_CAPTURE_REASON_NONE)) {
          host_baseline_valid = false;
 -        OPENHARMONY_DisableRelativeModeForHostLoss();
 +        OPENHARMONY_DisableRelativeModeForHostLoss(
-+            AMCL_RELATIVE_DISABLE_CAPTURE_LOST);
++            CMCL_RELATIVE_DISABLE_CAPTURE_LOST);
 +        return;
 +    }
 +
@@ -159,10 +159,10 @@ index a7e61e2..2c23e4c 100644
 +     * derived bit once, but only for the live focused presented window.  The
 +     * driver hook observes that the bridge request is already true and keeps
 +     * this just-granted active result instead of publishing a second request. */
-+    SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    if (host_capture_requested && host_capture_active &&
-+        event->resetReason == AMCL_CAPTURE_REASON_GRANTED &&
++        event->resetReason == CMCL_CAPTURE_REASON_GRANTED &&
 +        host_presented_active && input_window && bridge &&
 +        bridge->IsGrabbing && bridge->IsGrabbing() &&
 +        SDL_GetKeyboardFocus() == input_window &&
@@ -194,7 +194,7 @@ index a7e61e2..2c23e4c 100644
              break;
          }
  
-+        case AMCL_BACKEND_EVENT_SURFACE_CONTEXT:
++        case CMCL_BACKEND_EVENT_SURFACE_CONTEXT:
 +            /* Geometry is already consumed through the versioned NativeWindow
 +             * broker.  Retain the generation only to make the additive typed
 +             * ABI record an accepted, observable fact instead of treating a
@@ -204,12 +204,12 @@ index a7e61e2..2c23e4c 100644
 +            }
 +            break;
 +
-         case AMCL_BACKEND_EVENT_TEXT_SESSION:
-             if (event.code == (Sint32)AMCL_TEXT_SESSION_ENDED ||
-                 event.code == (Sint32)AMCL_TEXT_SESSION_ABORTED) {
-@@ -2093,6 +2194,42 @@ void OPENHARMONY_AMCL_UpdatePresentedForeground(void)
+         case CMCL_BACKEND_EVENT_TEXT_SESSION:
+             if (event.code == (Sint32)CMCL_TEXT_SESSION_ENDED ||
+                 event.code == (Sint32)CMCL_TEXT_SESSION_ABORTED) {
+@@ -2093,6 +2194,42 @@ void OPENHARMONY_CMCL_UpdatePresentedForeground(void)
      if (should_be_active != host_presented_active) {
-         OPENHARMONY_AMCL_SetPresentedActive(should_be_active);
+         OPENHARMONY_CMCL_SetPresentedActive(should_be_active);
      }
 +    if (window && window->internal &&
 +        window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
@@ -250,24 +250,24 @@ index a7e61e2..2c23e4c 100644
  #else
      /* OpenHarmony's supported build always has EGL; keep the internal helper
       * harmless for reduced test configurations. */
-@@ -2109,16 +2246,82 @@ void OPENHARMONY_AMCL_UpdatePresentedForeground(void)
+@@ -2109,16 +2246,82 @@ void OPENHARMONY_CMCL_UpdatePresentedForeground(void)
  
  static bool OPENHARMONY_SetRelativeMouseMode(bool enabled)
  {
--    if (!host_presented_active || !OPENHARMONY_AMCL_GetInputWindow()) {
+-    if (!host_presented_active || !OPENHARMONY_CMCL_GetInputWindow()) {
 +    const Uint32 disable_authority = host_relative_disable_authority;
 +    if (!enabled) {
 +        /* Authority is scoped to exactly one core->driver disable attempt,
 +         * including attempts made while the presented window is disappearing. */
-+        host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
++        host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
 +    }
 +    SDL_VideoDevice *video = SDL_GetVideoDevice();
 +    const bool driver_teardown = video && video->is_quitting;
 +    const bool message_box = SDL_GetMessageBoxCount() > 0;
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
-+    SDL_Window *input_window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *input_window = OPENHARMONY_CMCL_GetInputWindow();
 +
-+    if (!enabled && disable_authority != AMCL_RELATIVE_DISABLE_NONE) {
++    if (!enabled && disable_authority != CMCL_RELATIVE_DISABLE_NONE) {
 +        /* Focus/capture loss suspends only SDL's derived active bit.  The SDL
 +         * per-window flag and bridge grabbed value both remain the application's
 +         * request; the typed CAPTURE tuple independently carries host-active. */
@@ -339,20 +339,20 @@ index a7e61e2..2c23e4c 100644
      // Force a re-baseline: the host switches coordinate spaces on this call.
      host_baseline_valid = false;
      return true;
-@@ -2197,6 +2400,9 @@ void OPENHARMONY_AMCL_InitMouse(void)
+@@ -2197,6 +2400,9 @@ void OPENHARMONY_CMCL_InitMouse(void)
      host_presented_active = false;
      host_capture_requested = false;
      host_capture_active = false;
-+    host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
++    host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
 +    host_surface_context_generation = 0u;
 +    host_unclassified_relative_release_count = 0u;
      SDL_Mouse *mouse = SDL_GetMouse();
      if (!mouse) {
          return;
-@@ -2223,6 +2429,17 @@ void OPENHARMONY_AMCL_QuitMouse(void)
+@@ -2223,6 +2429,17 @@ void OPENHARMONY_CMCL_QuitMouse(void)
      // then discards every pending pre-present transaction and aligns the consumer to "now";
      // neither a held button nor an old token may cross into the next SDL window generation.
-     OPENHARMONY_AMCL_SetPresentedActive(false);
+     OPENHARMONY_CMCL_SetPresentedActive(false);
 +    /* SDL_QuitMouse() skips the backend false hook when host loss already made
 +     * the global relative bit false.  Teardown nevertheless ends the retained
 +     * application request, so clear the process-wide bridge explicitly. */
@@ -362,7 +362,7 @@ index a7e61e2..2c23e4c 100644
 +    }
 +    host_capture_requested = false;
 +    host_capture_active = false;
-+    host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
++    host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
 +    host_baseline_valid = false;
  }
  

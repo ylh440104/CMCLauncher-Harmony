@@ -32,9 +32,9 @@ index 5629a640..66d34bd9 100644
      }
 +#ifdef __MUSL__
 +    {
-+      const char* amcl_boot_lib = ::getenv("SUN_BOOT_LIBRARY_PATH");
-+      if (amcl_boot_lib != NULL && amcl_boot_lib[0] != '\0') {
-+        Arguments::set_dll_dir((char*)amcl_boot_lib); // OHOS: prefer injected native lib dir
++      const char* cmcl_boot_lib = ::getenv("SUN_BOOT_LIBRARY_PATH");
++      if (cmcl_boot_lib != NULL && cmcl_boot_lib[0] != '\0') {
++        Arguments::set_dll_dir((char*)cmcl_boot_lib); // OHOS: prefer injected native lib dir
 +      } else {
 +        Arguments::set_dll_dir(buf);
 +      }
@@ -51,9 +51,9 @@ index 5629a640..66d34bd9 100644
      }
 +#ifdef __MUSL__
 +    {
-+      const char* amcl_java_home = ::getenv("JAVA_HOME");
-+      if (amcl_java_home != NULL && amcl_java_home[0] != '\0') {
-+        Arguments::set_java_home((char*)amcl_java_home); // OHOS: sandbox path inference unreliable
++      const char* cmcl_java_home = ::getenv("JAVA_HOME");
++      if (cmcl_java_home != NULL && cmcl_java_home[0] != '\0') {
++        Arguments::set_java_home((char*)cmcl_java_home); // OHOS: sandbox path inference unreliable
 +      } else {
 +        Arguments::set_java_home(buf);
 +      }

@@ -48,7 +48,7 @@ hvigorw assembleHap --mode module -p product=default
 
 ## 运行时路线
 
-原生层设计与 AMCL 相同的分层：`jvm` 负责加载 JDK 与创建 JVM，`glfw` 提供 LWJGL 需要的窗口与 EGL 兼容层，`platform` 提供窗口与图形 provider，`openal` 接 OHAudio。本仓库先固定这些接口边界，具体实现作为后续提交接入。
+原生层设计与 CMCL 相同的分层：`jvm` 负责加载 JDK 与创建 JVM，`glfw` 提供 LWJGL 需要的窗口与 EGL 兼容层，`platform` 提供窗口与图形 provider，`openal` 接 OHAudio。本仓库先固定这些接口边界，具体实现作为后续提交接入。
 
 ## 许可证
 

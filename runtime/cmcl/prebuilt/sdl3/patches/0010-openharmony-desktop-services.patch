@@ -7,21 +7,21 @@ index 9a3cd5cba..b0d83bfa4 100644
  SDL_PrintSummary()
  debug_show_sdl_deps()
 +
-+# Optional AMCL embedding services; the ABI mirror is checked by AMCL's build.
-+option(SDL_AMCL_DESKTOP_HOST "Enable AMCL desktop host services" OFF)
-+if(SDL_AMCL_DESKTOP_HOST AND TARGET SDL3-shared)
-+  target_compile_definitions(SDL3-shared PRIVATE SDL_AMCL_DESKTOP_HOST=1)
++# Optional CMCL embedding services; the ABI mirror is checked by CMCL's build.
++option(SDL_CMCL_DESKTOP_HOST "Enable CMCL desktop host services" OFF)
++if(SDL_CMCL_DESKTOP_HOST AND TARGET SDL3-shared)
++  target_compile_definitions(SDL3-shared PRIVATE SDL_CMCL_DESKTOP_HOST=1)
 +endif()
-diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL_amcldesktop.c
+diff --git a/src/video/openharmony/SDL_cmcldesktop.c b/src/video/openharmony/SDL_cmcldesktop.c
 new file mode 100644
 index 000000000..00d6ed0b7
 --- /dev/null
-+++ b/src/video/openharmony/SDL_amcldesktop.c
++++ b/src/video/openharmony/SDL_cmcldesktop.c
 @@ -0,0 +1,241 @@
-+/* AMCL desktop embedding services; standalone/mobile SDL retains its original backend. */
++/* CMCL desktop embedding services; standalone/mobile SDL retains its original backend. */
 +#include "SDL_internal.h"
-+#include "SDL_amcldesktop.h"
-+#ifdef SDL_AMCL_DESKTOP_HOST
++#include "SDL_cmcldesktop.h"
++#ifdef SDL_CMCL_DESKTOP_HOST
 +#include "desktop_host_api.h"
 +#include "desktop_drop_packet.h"
 +#include "../../events/SDL_dropevents_c.h"
@@ -34,8 +34,8 @@ index 000000000..00d6ed0b7
 +#include <SDL3/SDL_loadso.h>
 +
 +struct SDL_DisplayData { Sint64 native_id; };
-+static SDL_DisplayID displays[AMCL_DESKTOP_MAX_DISPLAYS];
-+static Sint64 native_displays[AMCL_DESKTOP_MAX_DISPLAYS];
++static SDL_DisplayID displays[CMCL_DESKTOP_MAX_DISPLAYS];
++static Sint64 native_displays[CMCL_DESKTOP_MAX_DISPLAYS];
 +static SDL_JoystickID virtual_ids[16];
 +static SDL_Joystick *virtual_handles[16];
 +static Uint64 virtual_generations[16];
@@ -43,19 +43,19 @@ index 000000000..00d6ed0b7
 +static Uint64 last_event_epoch;
 +static int fullscreen_status;
 +static bool close_notified;
-+static const AmclDesktopHostV1 *DesktopHost(void)
++static const CmclDesktopHostV1 *DesktopHost(void)
 +{
-+    typedef const AmclDesktopHostV1 *(*Resolve)(void);
++    typedef const CmclDesktopHostV1 *(*Resolve)(void);
 +    static SDL_SharedObject *module;
 +    static Resolve resolve;
 +    if (!module) {
 +        module = SDL_LoadObject("libglfw.so");
 +        if (!module) { SDL_ClearError(); return NULL; }
-+        resolve = (Resolve)SDL_LoadFunction(module, "amclDesktopHostResolve");
++        resolve = (Resolve)SDL_LoadFunction(module, "cmclDesktopHostResolve");
 +        if (!resolve) SDL_ClearError();
 +    }
-+    const AmclDesktopHostV1 *api = resolve ? resolve() : NULL;
-+    if (!api || api->magic != AMCL_DESKTOP_HOST_MAGIC || api->size != sizeof(*api)) return NULL;
++    const CmclDesktopHostV1 *api = resolve ? resolve() : NULL;
++    if (!api || api->magic != CMCL_DESKTOP_HOST_MAGIC || api->size != sizeof(*api)) return NULL;
 +    return api;
 +}
 +bool OPENHARMONY_DesktopAvailable(void) { return DesktopHost() != NULL; }
@@ -65,59 +65,59 @@ index 000000000..00d6ed0b7
 +}
 +int OPENHARMONY_DesktopCommand(SDL_Window *window, int kind, int a, int b, int c, int d, const char *text)
 +{
-+    const AmclDesktopHostV1 *api = DesktopHost();
++    const CmclDesktopHostV1 *api = DesktopHost();
 +    if (!api || !Presented(window)) return 0;
 +    const Uint64 sequence = api->submit(kind,a,b,c,d,text);
 +    if (!sequence) { SDL_SetError("Desktop window command rejected (kind=%d)",kind); return -1; }
-+    if (kind == AMCL_DESKTOP_FULLSCREEN) { fullscreen_sequence=sequence; fullscreen_status=a?1:0; }
++    if (kind == CMCL_DESKTOP_FULLSCREEN) { fullscreen_sequence=sequence; fullscreen_status=a?1:0; }
 +    return 1;
 +}
 +int OPENHARMONY_DesktopFullscreen(SDL_Window *window, SDL_VideoDisplay *display, bool enabled)
 +{
 +    const int id=display && display->internal ? (int)display->internal->native_id : -1;
-+    return OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_FULLSCREEN,enabled,id,0,0,NULL);
++    return OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_FULLSCREEN,enabled,id,0,0,NULL);
 +}
-+static SDL_DisplayMode DisplayMode(const AmclDesktopDisplay *info)
++static SDL_DisplayMode DisplayMode(const CmclDesktopDisplay *info)
 +{
 +    SDL_DisplayMode mode; SDL_zero(mode);
 +    mode.format=SDL_PIXELFORMAT_BGRA8888; mode.w=info->width; mode.h=info->height;
 +    mode.refresh_rate=info->refreshRate; mode.pixel_density=1.0f;
 +    return mode;
 +}
-+static bool DisplayInfo(SDL_VideoDisplay *display, AmclDesktopDisplay *result)
++static bool DisplayInfo(SDL_VideoDisplay *display, CmclDesktopDisplay *result)
 +{
-+    const AmclDesktopHostV1 *api=DesktopHost(); if (!api || !display || !display->internal) return false;
-+    AmclDesktopSnapshot facts; api->snapshot(&facts);
++    const CmclDesktopHostV1 *api=DesktopHost(); if (!api || !display || !display->internal) return false;
++    CmclDesktopSnapshot facts; api->snapshot(&facts);
 +    for (int i=0;i<facts.displayCount;++i) if(facts.displays[i].id==display->internal->native_id) { *result=facts.displays[i]; return true; }
 +    return false;
 +}
 +static bool DisplayBounds(SDL_VideoDevice *device, SDL_VideoDisplay *display, SDL_Rect *rect)
 +{
-+    (void)device; AmclDesktopDisplay info;
++    (void)device; CmclDesktopDisplay info;
 +    if(!DisplayInfo(display,&info)) return SDL_SetError("Desktop display disconnected");
 +    rect->x=info.x;rect->y=info.y;rect->w=info.width;rect->h=info.height;return true;
 +}
 +static bool DisplayWorkArea(SDL_VideoDevice *device, SDL_VideoDisplay *display, SDL_Rect *rect)
 +{
-+    (void)device; AmclDesktopDisplay info;
++    (void)device; CmclDesktopDisplay info;
 +    if(!DisplayInfo(display,&info)) return SDL_SetError("Desktop display disconnected");
 +    rect->x=info.workX;rect->y=info.workY;rect->w=info.workWidth;rect->h=info.workHeight;return true;
 +}
 +static void SyncDisplays(bool notify)
 +{
-+    const AmclDesktopHostV1 *api=DesktopHost(); if(!api)return;
-+    AmclDesktopSnapshot facts;api->snapshot(&facts);
-+    for(int slot=0;slot<AMCL_DESKTOP_MAX_DISPLAYS;++slot) {
++    const CmclDesktopHostV1 *api=DesktopHost(); if(!api)return;
++    CmclDesktopSnapshot facts;api->snapshot(&facts);
++    for(int slot=0;slot<CMCL_DESKTOP_MAX_DISPLAYS;++slot) {
 +        if(!displays[slot])continue;bool found=false;
 +        for(int i=0;i<facts.displayCount;++i)if(native_displays[slot]==facts.displays[i].id)found=true;
 +        if(!found){SDL_DelVideoDisplay(displays[slot],notify);displays[slot]=0;}
 +    }
 +    for(int i=0;i<facts.displayCount;++i) {
 +        int slot=-1;
-+        for(int j=0;j<AMCL_DESKTOP_MAX_DISPLAYS;++j)if(displays[j] && native_displays[j]==facts.displays[i].id){slot=j;break;}
++        for(int j=0;j<CMCL_DESKTOP_MAX_DISPLAYS;++j)if(displays[j] && native_displays[j]==facts.displays[i].id){slot=j;break;}
 +        SDL_DisplayMode mode=DisplayMode(&facts.displays[i]);
 +        if(slot<0) {
-+            for(int j=0;j<AMCL_DESKTOP_MAX_DISPLAYS;++j)if(!displays[j]){slot=j;break;}
++            for(int j=0;j<CMCL_DESKTOP_MAX_DISPLAYS;++j)if(!displays[j]){slot=j;break;}
 +            if(slot<0)continue;
 +            SDL_VideoDisplay display;SDL_zero(display);
 +            display.name=facts.displays[i].name;display.desktop_mode=mode;display.content_scale=facts.displays[i].scale;
@@ -143,24 +143,24 @@ index 000000000..00d6ed0b7
 +    (void)device;SDL_zeroa(displays);SDL_zeroa(native_displays);SyncDisplays(false);
 +    return displays[0] != 0;
 +}
-+static void Maximize(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_MAXIMIZE,0,0,0,0,NULL);}
-+static void Restore(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_RESTORE,0,0,0,0,NULL);}
-+static void Raise(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_SHOW,0,0,0,0,NULL);}
-+static void Bordered(SDL_VideoDevice *device,SDL_Window *window,bool value){(void)device;OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_DECORATED,value,0,0,0,NULL);}
-+static void Limits(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,AMCL_DESKTOP_LIMITS,window->min_w,window->min_h,window->max_w,window->max_h,NULL);}
++static void Maximize(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_MAXIMIZE,0,0,0,0,NULL);}
++static void Restore(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_RESTORE,0,0,0,0,NULL);}
++static void Raise(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_SHOW,0,0,0,0,NULL);}
++static void Bordered(SDL_VideoDevice *device,SDL_Window *window,bool value){(void)device;OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_DECORATED,value,0,0,0,NULL);}
++static void Limits(SDL_VideoDevice *device,SDL_Window *window){(void)device;OPENHARMONY_DesktopCommand(window,CMCL_DESKTOP_LIMITS,window->min_w,window->min_h,window->max_w,window->max_h,NULL);}
 +static bool Borders(SDL_VideoDevice *device,SDL_Window *window,int *top,int *left,int *bottom,int *right)
 +{
-+    (void)device;const AmclDesktopHostV1 *api=DesktopHost();if(!api||!Presented(window))return false;
-+    AmclDesktopSnapshot f;api->snapshot(&f);*top=f.frameTop;*left=f.frameLeft;*bottom=f.frameBottom;*right=f.frameRight;return true;
++    (void)device;const CmclDesktopHostV1 *api=DesktopHost();if(!api||!Presented(window))return false;
++    CmclDesktopSnapshot f;api->snapshot(&f);*top=f.frameTop;*left=f.frameLeft;*bottom=f.frameBottom;*right=f.frameRight;return true;
 +}
 +static bool SetClipboard(SDL_VideoDevice *device,const char *text)
 +{
-+    (void)device;const AmclDesktopHostV1 *api=DesktopHost();
++    (void)device;const CmclDesktopHostV1 *api=DesktopHost();
 +    return api && api->clipboardWrite(text)==0 ? true : SDL_SetError("System clipboard write failed");
 +}
 +static char *GetClipboard(SDL_VideoDevice *device)
 +{
-+    (void)device;const AmclDesktopHostV1 *api=DesktopHost();if(!api)return NULL;
++    (void)device;const CmclDesktopHostV1 *api=DesktopHost();if(!api)return NULL;
 +    char *text=(char*)SDL_malloc(4*1024*1024+1);if(!text)return NULL;
 +    if(api->clipboardRead(text,4*1024*1024+1)<0){SDL_free(text);SDL_SetError("System clipboard read failed or permission denied");return NULL;}
 +    return text;
@@ -173,12 +173,12 @@ index 000000000..00d6ed0b7
 +    }
 +    virtual_handles[i]=NULL;virtual_ids[i]=0;virtual_generations[i]=0;
 +}
-+static void PumpGamepads(const AmclDesktopHostV1 *api)
++static void PumpGamepads(const CmclDesktopHostV1 *api)
 +{
 +    if(!SDL_WasInit(SDL_INIT_JOYSTICK))return;
 +    static const int buttons[18]={0,1,2,3,6,8,7,9,10,4,5,11,13,14,12,15,16,17};
 +    for(int i=0;i<16;++i){
-+        AmclDesktopGamepad pad;SDL_zero(pad);const bool connected=api->gamepadRead(i,&pad)!=0;
++        CmclDesktopGamepad pad;SDL_zero(pad);const bool connected=api->gamepadRead(i,&pad)!=0;
 +        if(virtual_ids[i] && (!connected || pad.generation!=virtual_generations[i]))DropVirtual(i);
 +        if(virtual_ids[i] && SDL_GetJoystickFromID(virtual_ids[i])!=virtual_handles[i]) {virtual_ids[i]=0;virtual_handles[i]=NULL;SDL_ClearError();}
 +        if(!connected)continue;
@@ -198,17 +198,17 @@ index 000000000..00d6ed0b7
 +}
 +void OPENHARMONY_DesktopPump(SDL_VideoDevice *device)
 +{
-+    const AmclDesktopHostV1 *api=DesktopHost();if(!api)return;
++    const CmclDesktopHostV1 *api=DesktopHost();if(!api)return;
 +    last_event_epoch=api->eventEpoch();
 +    SyncDisplays(true);PumpGamepads(api);
 +    SDL_Window *window=OPENHARMONY_GetPresentedWindow(device);if(!window)return;
-+    AmclDesktopSnapshot f;api->snapshot(&f);
++    CmclDesktopSnapshot f;api->snapshot(&f);
 +    if(!f.active)return;
 +    char packet[65536]; const char *paths[32];
 +    for(int batch=0;batch<8;++batch){
 +        const int bytes=api->takeDrop(packet,sizeof(packet));if(bytes<=0)break;
-+        const int count=amclDecodeDesktopDrop(packet,(size_t)bytes,paths,32);
-+        if(count>0){for(int i=0;i<count;++i)SDL_SendDropFile(window,"AMCL",paths[i]);SDL_SendDropComplete(window);}
++        const int count=cmclDecodeDesktopDrop(packet,(size_t)bytes,paths,32);
++        if(count>0){for(int i=0;i<count;++i)SDL_SendDropFile(window,"CMCL",paths[i]);SDL_SendDropComplete(window);}
 +    }
 +    SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_MOVED,f.x,f.y);
 +    if(fullscreen_sequence && f.completed>=fullscreen_sequence){
@@ -220,7 +220,7 @@ index 000000000..00d6ed0b7
 +    if(!fullscreen_sequence) {
 +        window->pending_flags=(window->pending_flags & ~SDL_WINDOW_FULLSCREEN) | (f.status==1?SDL_WINDOW_FULLSCREEN:0);
 +        SDL_SendWindowEvent(window,f.status==1?SDL_EVENT_WINDOW_ENTER_FULLSCREEN:SDL_EVENT_WINDOW_LEAVE_FULLSCREEN,0,0);
-+        for(int i=0;i<AMCL_DESKTOP_MAX_DISPLAYS;++i) {
++        for(int i=0;i<CMCL_DESKTOP_MAX_DISPLAYS;++i) {
 +            SDL_VideoDisplay *display=displays[i]?SDL_GetVideoDisplay(displays[i]):NULL;
 +            if(!display)continue;
 +            if(f.status==1 && native_displays[i]==f.displayId)display->fullscreen_window=window;
@@ -231,7 +231,7 @@ index 000000000..00d6ed0b7
 +    else if(f.status!=2 && f.status!=3 && (window->flags&SDL_WINDOW_MAXIMIZED))SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_RESTORED,0,0);
 +    if(f.status==3 && !(window->flags&SDL_WINDOW_MINIMIZED))SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_MINIMIZED,0,0);
 +    else if(f.status!=3 && (window->flags&SDL_WINDOW_MINIMIZED))SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_RESTORED,0,0);
-+    for(int i=0;i<AMCL_DESKTOP_MAX_DISPLAYS;++i)if(displays[i] && native_displays[i]==f.displayId){
++    for(int i=0;i<CMCL_DESKTOP_MAX_DISPLAYS;++i)if(displays[i] && native_displays[i]==f.displayId){
 +        SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_DISPLAY_CHANGED,(int)displays[i],0);break;
 +    }
 +    if(f.closeRequested && !close_notified){close_notified=true;SDL_SendWindowEvent(window,SDL_EVENT_WINDOW_CLOSE_REQUESTED,0,0);}
@@ -243,11 +243,11 @@ index 000000000..00d6ed0b7
 +    SDL_zeroa(displays);SDL_zeroa(native_displays);fullscreen_sequence=0;close_notified=false;
 +}
 +static int WaitDesktopEvents(SDL_VideoDevice *device, Sint64 timeoutNS) {
-+    (void)device; const AmclDesktopHostV1 *api=DesktopHost();
++    (void)device; const CmclDesktopHostV1 *api=DesktopHost();
 +    return api?api->waitEvents(last_event_epoch,timeoutNS):0;
 +}
 +static void WakeDesktopEvents(SDL_VideoDevice *device, SDL_Window *window) {
-+    (void)device;(void)window;const AmclDesktopHostV1 *api=DesktopHost();if(api)api->wakeEvents();
++    (void)device;(void)window;const CmclDesktopHostV1 *api=DesktopHost();if(api)api->wakeEvents();
 +}
 +void OPENHARMONY_DesktopInstall(SDL_VideoDevice *device)
 +{
@@ -259,17 +259,17 @@ index 000000000..00d6ed0b7
 +    device->GetWindowBordersSize=Borders;device->SetClipboardText=SetClipboard;device->GetClipboardText=GetClipboard;
 +}
 +#endif
-diff --git a/src/video/openharmony/SDL_amcldesktop.h b/src/video/openharmony/SDL_amcldesktop.h
+diff --git a/src/video/openharmony/SDL_cmcldesktop.h b/src/video/openharmony/SDL_cmcldesktop.h
 new file mode 100644
 index 000000000..1b20962b5
 --- /dev/null
-+++ b/src/video/openharmony/SDL_amcldesktop.h
++++ b/src/video/openharmony/SDL_cmcldesktop.h
 @@ -0,0 +1,22 @@
-+#ifndef SDL_amcldesktop_h_
-+#define SDL_amcldesktop_h_
++#ifndef SDL_cmcldesktop_h_
++#define SDL_cmcldesktop_h_
 +#include "SDL_internal.h"
 +#include "../SDL_sysvideo.h"
-+#ifdef SDL_AMCL_DESKTOP_HOST
++#ifdef SDL_CMCL_DESKTOP_HOST
 +bool OPENHARMONY_DesktopAvailable(void);
 +bool OPENHARMONY_DesktopVideoInit(SDL_VideoDevice *device);
 +void OPENHARMONY_DesktopInstall(SDL_VideoDevice *device);
@@ -287,18 +287,18 @@ index 000000000..1b20962b5
 +#define OPENHARMONY_DesktopCommand(w,k,a,b,c,d,t) 0
 +#endif
 +#endif
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index ab8ce3265..d38119161 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -1,3 +1,4 @@
-+#include "SDL_amcldesktop.h"
++#include "SDL_cmcldesktop.h"
  /*
    Simple DirectMedia Layer
    Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
-@@ -3567,6 +3568,7 @@ static bool OPENHARMONY_AMCL_IsContextLostError(EGLint error)
+@@ -3567,6 +3568,7 @@ static bool OPENHARMONY_CMCL_IsContextLostError(EGLint error)
  // and callers that size coordinate math from those queries mix the spaces.
- static void OPENHARMONY_AMCL_RefreshDisplayDesktopMode(int w, int h)
+ static void OPENHARMONY_CMCL_RefreshDisplayDesktopMode(int w, int h)
  {
 +    if (OPENHARMONY_DesktopAvailable()) return;
      if ((w <= 0) || (h <= 0)) {
@@ -309,7 +309,7 @@ index b94d1fad3..16c5eb953 100644
 --- a/src/video/openharmony/SDL_openharmonyevents.c
 +++ b/src/video/openharmony/SDL_openharmonyevents.c
 @@ -1,3 +1,4 @@
-+#include "SDL_amcldesktop.h"
++#include "SDL_cmcldesktop.h"
  /*
    Simple DirectMedia Layer
    Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -318,7 +318,7 @@ index b94d1fad3..16c5eb953 100644
      // the host's ring here, on the thread that called SDL_PollEvent().
      // No-op when no host bridge is present.
 +    OPENHARMONY_DesktopPump(_this);
-     OPENHARMONY_AMCL_PumpEvents();
+     OPENHARMONY_CMCL_PumpEvents();
  }
  
 diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmony/SDL_openharmonyopengl.c
@@ -329,7 +329,7 @@ index 264ef236b..4b4728745 100644
  //   reporting an error of EGL_SUCCESS)
  void OPENHARMONY_GLES_EnsureUsableProfile(SDL_VideoDevice *_this)
  {
-+    const char *native_gl = SDL_getenv("AMCL_NATIVE_GL_ACTIVE");
++    const char *native_gl = SDL_getenv("CMCL_NATIVE_GL_ACTIVE");
 +    if (native_gl && SDL_strcmp(native_gl,"1")==0) return;
      if (!_this || !_this->egl_data) {
          return;  // nothing loaded yet; nothing to reconcile.
@@ -339,7 +339,7 @@ index b0ae4be19..5d7b6f535 100644
 --- a/src/video/openharmony/SDL_openharmonyvideo.c
 +++ b/src/video/openharmony/SDL_openharmonyvideo.c
 @@ -1,3 +1,4 @@
-+#include "SDL_amcldesktop.h"
++#include "SDL_cmcldesktop.h"
  /*
    Simple DirectMedia Layer
    Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -350,7 +350,7 @@ index b0ae4be19..5d7b6f535 100644
 +    if (OPENHARMONY_DesktopAvailable()) {
 +        OPENHARMONY_DesktopInstall(_this);
 +        const bool ready = OPENHARMONY_DesktopVideoInit(_this);
-+        if (ready) OPENHARMONY_AMCL_InitMouse();
++        if (ready) OPENHARMONY_CMCL_InitMouse();
 +        return ready;
 +    }
  
@@ -361,7 +361,7 @@ index b0ae4be19..5d7b6f535 100644
  #endif
  
 +    OPENHARMONY_DesktopQuit();
-     OPENHARMONY_AMCL_QuitMouse();
+     OPENHARMONY_CMCL_QuitMouse();
      /* VideoQuit is the ownership boundary for SDL's callback globals.  A
       * host may omit a final OnSurfaceDestroyed notification during process
 @@ -530,6 +538,7 @@ static SDL_VideoDevice *OPENHARMONY_CreateDevice(void)
@@ -377,7 +377,7 @@ index 5755b8ebe..a93c26312 100644
 --- a/src/video/openharmony/SDL_openharmonywindow.c
 +++ b/src/video/openharmony/SDL_openharmonywindow.c
 @@ -1,3 +1,4 @@
-+#include "SDL_amcldesktop.h"
++#include "SDL_cmcldesktop.h"
  /*
    Simple DirectMedia Layer
    Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -465,7 +465,7 @@ index 000000000..f619c727d
 +#include <stddef.h>
 +#include <string.h>
 +// NUL-terminated absolute UTF-8 paths; pointers borrow the caller's packet.
-+static inline int amclDecodeDesktopDrop(const char* packet, size_t bytes, const char** paths, size_t capacity) {
++static inline int cmclDecodeDesktopDrop(const char* packet, size_t bytes, const char** paths, size_t capacity) {
 +    if (!packet || !paths || bytes == 0) return -1;
 +    size_t offset = 0, count = 0;
 +    while (offset < bytes) {
@@ -487,50 +487,50 @@ index 000000000..3c749d25e
 +#include <stdint.h>
 +
 +// Process-local, immutable ABI. UI objects never cross this boundary.
-+#define AMCL_DESKTOP_HOST_MAGIC 0x414d434c44455331ULL
-+#define AMCL_DESKTOP_MAX_DISPLAYS 16
-+enum AmclDesktopCommandKind {
-+    AMCL_DESKTOP_RESIZE = 1, AMCL_DESKTOP_MOVE, AMCL_DESKTOP_FULLSCREEN,
-+    AMCL_DESKTOP_MINIMIZE, AMCL_DESKTOP_RESTORE, AMCL_DESKTOP_MAXIMIZE,
-+    AMCL_DESKTOP_SHOW, AMCL_DESKTOP_HIDE, AMCL_DESKTOP_TITLE,
-+    AMCL_DESKTOP_LIMITS, AMCL_DESKTOP_DECORATED, AMCL_DESKTOP_RESIZABLE, AMCL_DESKTOP_ASPECT,
-+    AMCL_DESKTOP_CLIPBOARD_PERMISSION
++#define CMCL_DESKTOP_HOST_MAGIC 0x414d434c44455331ULL
++#define CMCL_DESKTOP_MAX_DISPLAYS 16
++enum CmclDesktopCommandKind {
++    CMCL_DESKTOP_RESIZE = 1, CMCL_DESKTOP_MOVE, CMCL_DESKTOP_FULLSCREEN,
++    CMCL_DESKTOP_MINIMIZE, CMCL_DESKTOP_RESTORE, CMCL_DESKTOP_MAXIMIZE,
++    CMCL_DESKTOP_SHOW, CMCL_DESKTOP_HIDE, CMCL_DESKTOP_TITLE,
++    CMCL_DESKTOP_LIMITS, CMCL_DESKTOP_DECORATED, CMCL_DESKTOP_RESIZABLE, CMCL_DESKTOP_ASPECT,
++    CMCL_DESKTOP_CLIPBOARD_PERMISSION
 +};
-+typedef struct AmclDesktopGamepad {
++typedef struct CmclDesktopGamepad {
 +    uint64_t generation, events;
 +    int32_t connected;
 +    char id[128], name[128];
 +    float axes[6];
 +    unsigned char buttons[18], hats[1];
-+} AmclDesktopGamepad;
-+typedef struct AmclDesktopDisplay {
++} CmclDesktopGamepad;
++typedef struct CmclDesktopDisplay {
 +    int64_t id;
 +    int32_t x, y, width, height, workX, workY, workWidth, workHeight;
 +    float scale, refreshRate, widthMM, heightMM;
 +    char name[128];
-+} AmclDesktopDisplay;
-+typedef struct AmclDesktopSnapshot {
++} CmclDesktopDisplay;
++typedef struct CmclDesktopSnapshot {
 +    uint64_t generation, accepted, completed, failed;
 +    int32_t active, windowId, status, decorated, resizable, lastError, closeRequested;
 +    int64_t displayId;
 +    int32_t x, y, width, height, displayCount;
 +    int32_t frameLeft, frameTop, frameRight, frameBottom;
-+    AmclDesktopDisplay displays[AMCL_DESKTOP_MAX_DISPLAYS];
-+} AmclDesktopSnapshot;
-+typedef struct AmclDesktopHostV1 {
++    CmclDesktopDisplay displays[CMCL_DESKTOP_MAX_DISPLAYS];
++} CmclDesktopSnapshot;
++typedef struct CmclDesktopHostV1 {
 +    uint64_t magic;
 +    uint32_t size, pid;
 +    uint64_t (*submit)(int32_t, int32_t, int32_t, int32_t, int32_t, const char*);
-+    void (*snapshot)(AmclDesktopSnapshot*);
++    void (*snapshot)(CmclDesktopSnapshot*);
 +    void (*requestClose)(int32_t);
 +    int32_t (*clipboardRead)(char*, size_t);
 +    int32_t (*clipboardWrite)(const char*);
-+    int32_t (*gamepadRead)(int32_t, AmclDesktopGamepad*);
++    int32_t (*gamepadRead)(int32_t, CmclDesktopGamepad*);
 +    uint64_t (*eventEpoch)();
 +    int32_t (*waitEvents)(uint64_t, int64_t);
 +    void (*wakeEvents)();
 +    int32_t (*takeDrop)(char*, size_t);
-+} AmclDesktopHostV1;
++} CmclDesktopHostV1;
 +
 +// Returns null on a mobile host or before desktop activation. A resolved API
 +// remains pinned for the process lifetime, even after its Window detaches.
@@ -540,4 +540,4 @@ index 000000000..3c749d25e
 +#if defined(__GNUC__)
 +__attribute__((visibility("default")))
 +#endif
-+const AmclDesktopHostV1* amclDesktopHostResolve();
++const CmclDesktopHostV1* cmclDesktopHostResolve();

@@ -2,23 +2,23 @@ diff --git a/src/SDL.c b/src/SDL.c
 --- a/src/SDL.c
 +++ b/src/SDL.c
 @@ -464,6 +464,31 @@
-     if(parsed<0 || (mode && parsed==0))return SDL_AMCL_HostError("video-identity",parsed<0?parsed:AMCL_SDL_HOST_CHANGED);
-     if(parsed>0 && identity.abi==2)return SDL_SetError("AMCL auxiliary SDL cannot initialize video or GPU windows");
+     if(parsed<0 || (mode && parsed==0))return SDL_CMCL_HostError("video-identity",parsed<0?parsed:CMCL_SDL_HOST_CHANGED);
+     if(parsed>0 && identity.abi==2)return SDL_SetError("CMCL auxiliary SDL cannot initialize video or GPU windows");
      return true;
 +}
 +
 +/* joystick 标准更新可在其他线程执行。沿首次 Init 锁定的本实例、原进程和
 + * session 核验辅助角色仍存活，不把普通查询线程登记成呈现或窗口 owner。 */
-+bool SDL_AMCL_GamepadSessionActive(void)
++bool SDL_CMCL_GamepadSessionActive(void)
 +{
 +    const uint64_t pid = (uint64_t)getpid();
-+    if (SDL_GetAtomicInt(&SDL_amclHostMode) != 1 ||
-+        (uint64_t)SDL_GetAtomicInt(&SDL_amclHostPid) != pid) {
++    if (SDL_GetAtomicInt(&SDL_cmclHostMode) != 1 ||
++        (uint64_t)SDL_GetAtomicInt(&SDL_cmclHostPid) != pid) {
 +        return false;
 +    }
-+    SDL_LockSpinlock(&SDL_amclHostLock);
-+    const AMCL_SdlHostRuntime host = SDL_amclHostRuntime;
-+    SDL_UnlockSpinlock(&SDL_amclHostLock);
++    SDL_LockSpinlock(&SDL_cmclHostLock);
++    const CMCL_SdlHostRuntime host = SDL_cmclHostRuntime;
++    SDL_UnlockSpinlock(&SDL_cmclHostLock);
 +    if (host.state != 2 || host.pid != pid) {
 +        return false;
 +    }
@@ -26,8 +26,8 @@ diff --git a/src/SDL.c b/src/SDL.c
 +        return true;
 +    }
 +    if (host.abi == 2) {
-+        const AMCL_SdlHostDescriptor identity = {2, pid, host.launch_tid, host.session, 1};
-+        return SDL_AMCL_AuxOperation(&identity, AMCL_SDL_AUX_PEEK_ACTIVE, pid, host.tid) > 0;
++        const CMCL_SdlHostDescriptor identity = {2, pid, host.launch_tid, host.session, 1};
++        return SDL_CMCL_AuxOperation(&identity, CMCL_SDL_AUX_PEEK_ACTIVE, pid, host.tid) > 0;
 +    }
 +    return false;
  }
@@ -42,8 +42,8 @@ diff --git a/src/joystick/SDL_joystick.c b/src/joystick/SDL_joystick.c
  #include "./virtual/SDL_virtualjoystick_c.h"
 +#endif
 +
-+#if (defined(SDL_AMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(AMCL_SDL_GAMEPAD_HOST_TEST)
-+#include "SDL_amclgamepad_c.h"
++#if (defined(SDL_CMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(CMCL_SDL_GAMEPAD_HOST_TEST)
++#include "SDL_cmclgamepad_c.h"
  #endif
  
  static SDL_JoystickDriver *SDL_joystick_drivers[] = {
@@ -51,9 +51,9 @@ diff --git a/src/joystick/SDL_joystick.c b/src/joystick/SDL_joystick.c
              result = true;
          }
      }
-+#if (defined(SDL_AMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(AMCL_SDL_GAMEPAD_HOST_TEST)
++#if (defined(SDL_CMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(CMCL_SDL_GAMEPAD_HOST_TEST)
 +    if (result) {
-+        AMCL_SyncGamepads();
++        CMCL_SyncGamepads();
 +    }
 +#endif
      SDL_UnlockJoysticks();
@@ -63,8 +63,8 @@ diff --git a/src/joystick/SDL_joystick.c b/src/joystick/SDL_joystick.c
      SDL_LockJoysticks();
  
      SDL_joysticks_quitting = true;
-+#if (defined(SDL_AMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(AMCL_SDL_GAMEPAD_HOST_TEST)
-+    AMCL_ForgetGamepads();
++#if (defined(SDL_CMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(CMCL_SDL_GAMEPAD_HOST_TEST)
++    CMCL_ForgetGamepads();
 +#endif
  
      joysticks = SDL_GetJoysticks(NULL);
@@ -74,17 +74,17 @@ diff --git a/src/joystick/SDL_joystick.c b/src/joystick/SDL_joystick.c
  
      SDL_LockJoysticks();
 +
-+#if (defined(SDL_AMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(AMCL_SDL_GAMEPAD_HOST_TEST)
-+    AMCL_SyncGamepads();
++#if (defined(SDL_CMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(CMCL_SDL_GAMEPAD_HOST_TEST)
++    CMCL_SyncGamepads();
 +#endif
  
      if (SDL_UpdateSteamVirtualGamepadInfo()) {
          SendSteamHandleUpdateEvents();
-diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL_amcldesktop.c
---- a/src/video/openharmony/SDL_amcldesktop.c
-+++ b/src/video/openharmony/SDL_amcldesktop.c
+diff --git a/src/video/openharmony/SDL_cmcldesktop.c b/src/video/openharmony/SDL_cmcldesktop.c
+--- a/src/video/openharmony/SDL_cmcldesktop.c
++++ b/src/video/openharmony/SDL_cmcldesktop.c
 @@ -11,16 +11,11 @@
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
  #include "../../events/SDL_windowevents_c.h"
  #include "../../events/SDL_displayevents_c.h"
 -#include <SDL3/SDL_joystick.h>
@@ -92,8 +92,8 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
  #include <SDL3/SDL_loadso.h>
  
  struct SDL_DisplayData { Sint64 native_id; };
- static SDL_DisplayID displays[AMCL_DESKTOP_MAX_DISPLAYS];
- static Sint64 native_displays[AMCL_DESKTOP_MAX_DISPLAYS];
+ static SDL_DisplayID displays[CMCL_DESKTOP_MAX_DISPLAYS];
+ static Sint64 native_displays[CMCL_DESKTOP_MAX_DISPLAYS];
 -static SDL_JoystickID virtual_ids[16];
 -static SDL_Joystick *virtual_handles[16];
 -static Uint64 virtual_generations[16];
@@ -112,12 +112,12 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
 -    }
 -    virtual_handles[i]=NULL;virtual_ids[i]=0;virtual_generations[i]=0;
 -}
--static void PumpGamepads(const AmclDesktopHostV1 *api)
+-static void PumpGamepads(const CmclDesktopHostV1 *api)
 -{
 -    if(!SDL_WasInit(SDL_INIT_JOYSTICK))return;
 -    static const int buttons[18]={0,1,2,3,6,8,7,9,10,4,5,11,13,14,12,15,16,17};
 -    for(int i=0;i<16;++i){
--        AmclDesktopGamepad pad;SDL_zero(pad);const bool connected=api->gamepadRead(i,&pad)!=0;
+-        CmclDesktopGamepad pad;SDL_zero(pad);const bool connected=api->gamepadRead(i,&pad)!=0;
 -        if(virtual_ids[i] && (!connected || pad.generation!=virtual_generations[i]))DropVirtual(i);
 -        if(virtual_ids[i] && SDL_GetJoystickFromID(virtual_ids[i])!=virtual_handles[i]) {virtual_ids[i]=0;virtual_handles[i]=NULL;SDL_ClearError();}
 -        if(!connected)continue;
@@ -137,12 +137,12 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
 -}
  void OPENHARMONY_DesktopPump(SDL_VideoDevice *device)
  {
-     const AmclDesktopHostV1 *api=DesktopHost();if(!api)return;
+     const CmclDesktopHostV1 *api=DesktopHost();if(!api)return;
      last_event_epoch=api->eventEpoch();
 -    SyncDisplays(true);PumpGamepads(api);
 +    SyncDisplays(true);
      SDL_Window *window=OPENHARMONY_GetPresentedWindow(device);if(!window)return;
-     AmclDesktopSnapshot f;api->snapshot(&f);
+     CmclDesktopSnapshot f;api->snapshot(&f);
      if(!f.active)return;
 @@ -257,7 +221,6 @@
  }
@@ -152,15 +152,15 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
      SDL_zeroa(displays);SDL_zeroa(native_displays);fullscreen_sequence=0;visibility_sequence=0;visibility_pending=false;visibility_window=0;close_notified=false;
  }
  static int WaitDesktopEvents(SDL_VideoDevice *device, Sint64 timeoutNS) {
-diff --git a/src/core/openharmony/SDL_amclhostruntime.h b/src/core/openharmony/SDL_amclhostruntime.h
---- a/src/core/openharmony/SDL_amclhostruntime.h
-+++ b/src/core/openharmony/SDL_amclhostruntime.h
+diff --git a/src/core/openharmony/SDL_cmclhostruntime.h b/src/core/openharmony/SDL_cmclhostruntime.h
+--- a/src/core/openharmony/SDL_cmclhostruntime.h
++++ b/src/core/openharmony/SDL_cmclhostruntime.h
 @@ -184,6 +184,8 @@
  #ifdef SDL_PLATFORM_OPENHARMONY
- extern bool SDL_AMCL_ValidateEventThread(bool observe_pump);
- extern bool SDL_AMCL_AllowVideo(void);
+ extern bool SDL_CMCL_ValidateEventThread(bool observe_pump);
+ extern bool SDL_CMCL_AllowVideo(void);
 +/* 两种实际游戏实例都可提供 joystick 读取，不申请窗口资格。 */
-+extern bool SDL_AMCL_GamepadSessionActive(void);
++extern bool SDL_CMCL_GamepadSessionActive(void);
  #if defined(__GNUC__)
  __attribute__((visibility("hidden")))
  #endif
@@ -171,8 +171,8 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
  endif()
  
  if(SDL_JOYSTICK)
-+  # AMCL 投影系统已交付的手柄状态，virtual driver 无须启用 USB HID 访问。
-+  if(SDL_AMCL_DESKTOP_HOST)
++  # CMCL 投影系统已交付的手柄状态，virtual driver 无须启用 USB HID 访问。
++  if(SDL_CMCL_DESKTOP_HOST)
 +    set(SDL_VIRTUAL_JOYSTICK ON)
 +  endif()
    if(SDL_VIRTUAL_JOYSTICK)
@@ -185,7 +185,7 @@ diff --git a/src/joystick/SDL_gamepad.c b/src/joystick/SDL_gamepad.c
  
          SDL_zero(raw_map);
          if (SDL_PrivateJoystickGetAutoGamepadMapping(instance_id, &raw_map)) {
-+#if (defined(SDL_AMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(AMCL_SDL_GAMEPAD_HOST_TEST)
++#if (defined(SDL_CMCL_DESKTOP_HOST) && defined(SDL_PLATFORM_OPENHARMONY)) || defined(CMCL_SDL_GAMEPAD_HOST_TEST)
 +            /* SDL 自动表会去掉 GUID 的名称 CRC；前缀相同的虚拟设备因此共享映射。
 +             * 用标准 "*" 保留各自当前 joystick 的完整名字，显式手工映射仍按 SDL 原逻辑优先。 */
 +            if (SDL_IsJoystickVirtual(instance_id)) {
@@ -195,28 +195,28 @@ diff --git a/src/joystick/SDL_gamepad.c b/src/joystick/SDL_gamepad.c
              mapping = SDL_PrivateGenerateAutomaticGamepadMapping(name, guid, &raw_map);
          }
      }
-diff --git a/src/joystick/SDL_amclgamepad_c.h b/src/joystick/SDL_amclgamepad_c.h
+diff --git a/src/joystick/SDL_cmclgamepad_c.h b/src/joystick/SDL_cmclgamepad_c.h
 new file mode 100644
 --- /dev/null
-+++ b/src/joystick/SDL_amclgamepad_c.h
++++ b/src/joystick/SDL_cmclgamepad_c.h
 @@ -0,0 +1,164 @@
-+/* AMCL 游戏手柄到当前 SDL joystick 实例的投影。调用点持 SDL 的 joystick 锁；
++/* CMCL 游戏手柄到当前 SDL joystick 实例的投影。调用点持 SDL 的 joystick 锁；
 + * 平台只提供连接代次与当前标准状态，此处不注册系统回调、不取得窗口或输入所有权。 */
-+#ifndef SDL_amclgamepad_c_h_
-+#define SDL_amclgamepad_c_h_
++#ifndef SDL_cmclgamepad_c_h_
++#define SDL_cmclgamepad_c_h_
 +#include "../video/openharmony/desktop_host_api.h"
 +
-+#ifdef AMCL_SDL_GAMEPAD_HOST_TEST
++#ifdef CMCL_SDL_GAMEPAD_HOST_TEST
 +/* 宿主测试只替代已验证的进程 reader 和角色资格，SDL 的设备与事件仍走生产逻辑。 */
-+typedef int32_t (*AmclGamepadReadFn)(int32_t, AmclDesktopGamepad *);
-+extern AmclGamepadReadFn amclResolveGamepadReader(void);
++typedef int32_t (*CmclGamepadReadFn)(int32_t, CmclDesktopGamepad *);
++extern CmclGamepadReadFn cmclResolveGamepadReader(void);
 +#else
 +#include "../video/openharmony/gamepad_reader.h"
 +#endif
-+extern bool SDL_AMCL_GamepadSessionActive(void);
++extern bool SDL_CMCL_GamepadSessionActive(void);
 +static bool SDL_PrivateJoystickShouldIgnoreEvent(void);
 +
-+typedef struct AMCL_GamepadSlot
++typedef struct CMCL_GamepadSlot
 +{
 +    SDL_JoystickID instance;
 +    SDL_Joystick *handle;
@@ -226,18 +226,18 @@ new file mode 100644
 +    bool buttons[18];
 +    Uint8 hat;
 +    bool pendingFocusReplay;
-+} AMCL_GamepadSlot;
++} CMCL_GamepadSlot;
 +
-+static AMCL_GamepadSlot amcl_gamepads[16];
-+static AmclGamepadReadFn amcl_gamepad_reader;
-+static bool amcl_gamepad_syncing;
-+static Uint64 amcl_gamepad_resolve_at;
++static CMCL_GamepadSlot cmcl_gamepads[16];
++static CmclGamepadReadFn cmcl_gamepad_reader;
++static bool cmcl_gamepad_syncing;
++static Uint64 cmcl_gamepad_resolve_at;
 +
 +/* 先撤本地槽再关闭句柄。Remove 事件过滤器可重入，旧代次不能清除后来的连接。 */
-+static void AMCL_DropGamepad(int index)
++static void CMCL_DropGamepad(int index)
 +{
-+    const AMCL_GamepadSlot old = amcl_gamepads[index];
-+    SDL_zero(amcl_gamepads[index]);
++    const CMCL_GamepadSlot old = cmcl_gamepads[index];
++    SDL_zero(cmcl_gamepads[index]);
 +    if (old.instance) {
 +        if (old.handle && SDL_GetJoystickFromID(old.instance) == old.handle) {
 +            SDL_CloseJoystick(old.handle);
@@ -250,7 +250,7 @@ new file mode 100644
 +
 +/* 同一实体在一份 SDL 实例只占一个 ID，插回同槽须换 ID。重排前十五个标准键，
 + * 三个额外数字键仅供 raw joystick 查询；不把数字扳机虚报为手柄背键。 */
-+static bool AMCL_OpenGamepad(AMCL_GamepadSlot *slot, const AmclDesktopGamepad *pad)
++static bool CMCL_OpenGamepad(CMCL_GamepadSlot *slot, const CmclDesktopGamepad *pad)
 +{
 +    SDL_VirtualJoystickDesc desc;
 +    SDL_INIT_INTERFACE(&desc);
@@ -277,7 +277,7 @@ new file mode 100644
 +
 +/* 首次连接提交完整初态，后续按 SDL 实际可见的定点轴、键和方向帽提交差异。
 + * 系统可在同一帧上报多个轴；同值或量化后相同的报告不重写 virtual driver。 */
-+static void AMCL_WriteGamepad(AMCL_GamepadSlot *slot, const AmclDesktopGamepad *pad, bool fullRefresh)
++static void CMCL_WriteGamepad(CMCL_GamepadSlot *slot, const CmclDesktopGamepad *pad, bool fullRefresh)
 +{
 +    static const Uint8 buttons[] = {0, 1, 2, 3, 6, 8, 7, 9, 10, 4, 5, 11, 13, 14, 12, 15, 16, 17};
 +    for (int axis = 0; axis < (int)SDL_arraysize(slot->axes); ++axis) {
@@ -303,26 +303,26 @@ new file mode 100644
 +
 +/* Init 时先完成初始枚举，随后由标准 joystick 更新入口同步。SDL_PollEvent 和
 + * SDL_UpdateGamepads 都走此处；不依赖 VIDEO。空设备或关闭路由只读一次在线位图。 */
-+static void AMCL_SyncGamepads(void)
++static void CMCL_SyncGamepads(void)
 +{
-+    if (amcl_gamepad_syncing) {
++    if (cmcl_gamepad_syncing) {
 +        return;
 +    }
-+    amcl_gamepad_syncing = true;
-+    const bool active = SDL_AMCL_GamepadSessionActive();
-+    if (active && !amcl_gamepad_reader && SDL_GetTicks() >= amcl_gamepad_resolve_at) {
++    cmcl_gamepad_syncing = true;
++    const bool active = SDL_CMCL_GamepadSessionActive();
++    if (active && !cmcl_gamepad_reader && SDL_GetTicks() >= cmcl_gamepad_resolve_at) {
 +        /* 旧系统、晚注册或缺描述符时避免每次 Poll 打开文件；仅由实际消费方低频重试。 */
-+        amcl_gamepad_reader = amclResolveGamepadReader();
-+        amcl_gamepad_resolve_at = SDL_GetTicks() + 1000;
++        cmcl_gamepad_reader = cmclResolveGamepadReader();
++        cmcl_gamepad_resolve_at = SDL_GetTicks() + 1000;
 +    }
-+    const int mask = active && amcl_gamepad_reader ? amcl_gamepad_reader(-1, NULL) : -1;
-+    for (int i = 0; i < (int)SDL_arraysize(amcl_gamepads); ++i) {
-+        AMCL_GamepadSlot *slot = &amcl_gamepads[i];
-+        AmclDesktopGamepad pad;
-+        const int state = mask > 0 && (mask & (1 << i)) ? amcl_gamepad_reader(i, &pad) : 0;
++    const int mask = active && cmcl_gamepad_reader ? cmcl_gamepad_reader(-1, NULL) : -1;
++    for (int i = 0; i < (int)SDL_arraysize(cmcl_gamepads); ++i) {
++        CMCL_GamepadSlot *slot = &cmcl_gamepads[i];
++        CmclDesktopGamepad pad;
++        const int state = mask > 0 && (mask & (1 << i)) ? cmcl_gamepad_reader(i, &pad) : 0;
 +        if (slot->instance && (state <= 0 || slot->generation != pad.generation ||
 +                               SDL_GetJoystickFromID(slot->instance) != slot->handle)) {
-+            AMCL_DropGamepad(i);
++            CMCL_DropGamepad(i);
 +        }
 +        if (state <= 0) {
 +            continue;
@@ -338,13 +338,13 @@ new file mode 100644
 +        if (!changed && ignoresInput) {
 +            continue;
 +        }
-+        if (opening && !AMCL_OpenGamepad(slot, &pad)) {
++        if (opening && !CMCL_OpenGamepad(slot, &pad)) {
 +            continue;
 +        }
 +        /* 失焦推进 events 高 32 位。两次轮询间已复焦也须收回外部 virtual API 写入。 */
 +        const bool fullRefresh = opening || (!ignoresInput && slot->pendingFocusReplay) ||
 +                                 (slot->events >> 32) != (pad.events >> 32);
-+        AMCL_WriteGamepad(slot, &pad, fullRefresh);
++        CMCL_WriteGamepad(slot, &pad, fullRefresh);
 +        slot->pendingFocusReplay = ignoresInput;
 +        slot->events = pad.events;
 +        if (opening) {
@@ -352,16 +352,16 @@ new file mode 100644
 +            slot->handle->driver->Update(slot->handle);
 +        }
 +    }
-+    amcl_gamepad_syncing = false;
++    cmcl_gamepad_syncing = false;
 +}
 +
 +/* 上游 QuitJoysticks 随后逐个移除设备、强制关闭句柄并退休 virtual driver。
 + * 此处只遗忘借用引用，保留 SDL 原有单次 remove 顺序，允许子系统重新初始化。 */
-+static void AMCL_ForgetGamepads(void)
++static void CMCL_ForgetGamepads(void)
 +{
-+    SDL_zeroa(amcl_gamepads);
-+    amcl_gamepad_reader = NULL;
-+    amcl_gamepad_resolve_at = 0;
++    SDL_zeroa(cmcl_gamepads);
++    cmcl_gamepad_reader = NULL;
++    cmcl_gamepad_resolve_at = 0;
 +}
 +#endif
 diff --git a/src/video/openharmony/gamepad_reader.h b/src/video/openharmony/gamepad_reader.h
@@ -379,39 +379,39 @@ new file mode 100644
 +#include <sys/file.h>
 +#include <unistd.h>
 +
-+typedef int32_t (*AmclGamepadReadFn)(int32_t, AmclDesktopGamepad*);
-+typedef struct AmclGamepadReaderDescriptor {
++typedef int32_t (*CmclGamepadReadFn)(int32_t, CmclDesktopGamepad*);
++typedef struct CmclGamepadReaderDescriptor {
 +    uintptr_t desktopGetter;
 +    uint32_t version, snapshotSize, pid;
 +    uintptr_t reader;
-+} AmclGamepadReaderDescriptor;
++} CmclGamepadReaderDescriptor;
 +
 +// 跨 DSO 的 libc 环境不可作为权威源。同 PID 下用已有私有文件的 flock 线性读写。
-+static inline void amclGamepadReaderPath(char* path, size_t capacity) {
-+    snprintf(path, capacity, "/data/storage/el2/base/files/.amcl_desktop_host_%d.lock", (int)getpid());
++static inline void cmclGamepadReaderPath(char* path, size_t capacity) {
++    snprintf(path, capacity, "/data/storage/el2/base/files/.cmcl_desktop_host_%d.lock", (int)getpid());
 +}
 +
 +// 只接受实际 libentry 的精确导出和当前快照大小。应用进程常驻该 NAPI 映像，调用方可缓存成功结果。
 +// 负返回表示原生路由不可用。(-1,NULL) 返回在线槽位 bitmask，其余合法槽正返回才是有效快照。
-+static inline AmclGamepadReadFn amclResolveGamepadReader(void) {
++static inline CmclGamepadReadFn cmclResolveGamepadReader(void) {
 +    char path[160];
-+    amclGamepadReaderPath(path, sizeof(path));
++    cmclGamepadReaderPath(path, sizeof(path));
 +    const int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
 +    if (fd < 0) return NULL;
-+    AmclGamepadReaderDescriptor descriptor = {0};
++    CmclGamepadReaderDescriptor descriptor = {0};
 +    int complete = 0;
 +    if (flock(fd, LOCK_SH) == 0) {
 +        complete = pread(fd, &descriptor, sizeof(descriptor), 0) == (ssize_t)sizeof(descriptor);
 +        flock(fd, LOCK_UN);
 +    }
 +    close(fd);
-+    if (!complete || descriptor.version != 1 || descriptor.snapshotSize != sizeof(AmclDesktopGamepad) ||
++    if (!complete || descriptor.version != 1 || descriptor.snapshotSize != sizeof(CmclDesktopGamepad) ||
 +        descriptor.pid != (uint32_t)getpid() || !descriptor.reader) return NULL;
 +    void* address = (void*)descriptor.reader;
 +    Dl_info owner;
 +    if (!dladdr(address, &owner) || !owner.dli_fname || !owner.dli_fbase || owner.dli_saddr != address ||
-+        !owner.dli_sname || strcmp(owner.dli_sname, "amclGamepadRead") != 0) return NULL;
++        !owner.dli_sname || strcmp(owner.dli_sname, "cmclGamepadRead") != 0) return NULL;
 +    const char* name = strrchr(owner.dli_fname, '/');
 +    if (strcmp(name ? name + 1 : owner.dli_fname, "libentry.so") != 0) return NULL;
-+    return (AmclGamepadReadFn)address;
++    return (CmclGamepadReadFn)address;
 +}

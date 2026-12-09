@@ -13,7 +13,7 @@ void closeNativeTempPairEnvironment(void* data) noexcept;
 void scheduleClosedNativeTempPair(const std::shared_ptr<NativeTempPairSession>& self) noexcept;
 
 struct NativeTempPairSession : std::enable_shared_from_this<NativeTempPairSession> {
-    amcl::temppair::PairOwner exits;
+    cmcl::temppair::PairOwner exits;
     // 一个短临界区覆盖句柄读取、acquire、nonblocking call和release；env关闭不能插在读取/acquire之间。
     // 不持此锁调用SDK、等待子进程、释放base引用或注销hook；这些路径可能间接触发finalizer。
     std::mutex dispatchMutex;
@@ -191,7 +191,7 @@ void scheduleClosedNativeTempPair(const std::shared_ptr<NativeTempPairSession>& 
             writeNew(self->pairDirectory.get(), "owner-cleanup-failed.json", report.str());
         } catch (...) {
             // 文件系统同时失败时保留固定、无路径/敏感正文的stderr错误；不能因此再尝试启动线程。
-            fprintf(stderr, "AMCL_NATIVE_TEMP_PAIR_CLEANUP_FAILED threadCreateResult=%d evidenceWriteFailed=1\n", code);
+            fprintf(stderr, "CMCL_NATIVE_TEMP_PAIR_CLEANUP_FAILED threadCreateResult=%d evidenceWriteFailed=1\n", code);
         }
     }
 }
@@ -309,7 +309,7 @@ std::string runNativeTempPair(const Job& job) {
     for (const char* role : {"target", "client"}) {
         io::Require(mkdirat(session.pairDirectory.get(), role, 0700) == 0, "pair role目录已存在");
         auto directory = io::ChildDirectory(session.pairDirectory.get(), role);
-        writeNew(directory.get(), "qualification.jar", amcl::jdkqualification::FixtureJar, amcl::jdkqualification::FixtureJarSize);
+        writeNew(directory.get(), "qualification.jar", cmcl::jdkqualification::FixtureJar, cmcl::jdkqualification::FixtureJarSize);
     }
     { std::lock_guard<std::mutex> guard(pairCallbackMutex);
       io::Require(!pairCallbackOwner, "earlier pair owner is still pending"); pairCallbackOwner = job.pair; }
@@ -317,7 +317,7 @@ std::string runNativeTempPair(const Job& job) {
     io::Require(registration == 0, "pair SDK callback registration failed"); session.registered = true;
     std::ostringstream report;
     report << "{\"stage\":\"native-temp-pair-parent\",\"pid\":" << getpid() << ",\"major\":" << quoted(job.major)
-           << ",\"fixtureSha256\":" << quoted(amcl::jdkqualification::FixtureJarSha256) << "}\n";
+           << ",\"fixtureSha256\":" << quoted(cmcl::jdkqualification::FixtureJarSha256) << "}\n";
     auto start = [&](unsigned slot, int32_t targetPid) {
         io::Require(!session.environmentClosed.load(std::memory_order_acquire), "pair environment closed before child start");
         int descriptors[2]; if (pipe2(descriptors, O_CLOEXEC | O_NONBLOCK) != 0) io::Error("pair pipe");
@@ -330,7 +330,7 @@ std::string runNativeTempPair(const Job& job) {
         NativeChildProcess_Args args{const_cast<char*>(parameters.c_str()), {&reportFd}};
         NativeChildProcess_Options options{NCP_ISOLATION_MODE_NORMAL, 0};
         const int result = session.exits.start(slot, [&](int32_t* pid) {
-            return static_cast<int>(OH_Ability_StartNativeChildProcess("libentry.so:AmclJdkNativeTempVmMain", args, options, pid));
+            return static_cast<int>(OH_Ability_StartNativeChildProcess("libentry.so:CmclJdkNativeTempVmMain", args, options, pid));
         });
         const auto startState = session.exits.snapshot();
         report << "{\"stage\":\"pair-child-start\",\"role\":" << quoted(slot ? "client" : "target")
@@ -370,7 +370,7 @@ std::string runNativeTempPair(const Job& job) {
                 ready = io::SmallFile(session.pairDirectory.get(), "target-ready.properties", 65536);
                 io::Require(nativeTempProperty(ready, "pid") == std::to_string(state.slots[0].pid) &&
                     nativeTempProperty(ready, "nonce") == job.nonce &&
-                    nativeTempProperty(ready, "fixtureJarSha256") == amcl::jdkqualification::FixtureJarSha256,
+                    nativeTempProperty(ready, "fixtureJarSha256") == cmcl::jdkqualification::FixtureJarSha256,
                     "pair target readiness身份不符");
                 io::Require(!state.slots[0].observed, "target exited before client start");
                 start(1, state.slots[0].pid); clientStarted = true; session.exits.seal();
@@ -461,7 +461,7 @@ void runNativeTempPairChild(NativeChildProcess_Args args) {
         const size_t offset = rootPath.rfind(component);
         io::Require(offset != std::string::npos && rootPath.front() == '/', "pair private root missing");
         filesPath = rootPath.substr(0, offset); nonce = rootPath.substr(offset + component.size());
-        io::Require(amcl::nativetempprobe::ValidNonce(nonce), "pair nonce invalid");
+        io::Require(cmcl::nativetempprobe::ValidNonce(nonce), "pair nonce invalid");
         auto actualRoot = io::Directory(rootPath), actualFiles = io::Directory(filesPath);
         struct stat expected{}, actual{};
         for (const auto& pair : {std::pair<int,int>{rootFd, actualRoot.get()}, {filesFd, actualFiles.get()}}) {
@@ -475,10 +475,10 @@ void runNativeTempPairChild(NativeChildProcess_Args args) {
         report->line("{\"stage\":\"pair-child\",\"role\":" + quoted(role) + ",\"pid\":" + std::to_string(getpid()) + "}");
         io::Require(jvmRuntimeState() == 0 && !jvmGetJavaVM(), "pair child JVM is not fresh");
         const std::string path = rootPath + "/run-native-temp-vms", own = path + "/" + role;
-        io::Require(io::Digest(io::SmallFile(run.get(), "qualification.jar", amcl::jdkqualification::FixtureJarSize + 1)) == amcl::jdkqualification::FixtureJarSha256,
+        io::Require(io::Digest(io::SmallFile(run.get(), "qualification.jar", cmcl::jdkqualification::FixtureJarSize + 1)) == cmcl::jdkqualification::FixtureJarSha256,
                     "pair JAR bytes differ from compiled TestHooks payload");
-        amcl::jvm::PosixProcessorIo system;
-        const auto setup = amcl::jvm::PrepareProcessorIo(own.c_str(), (own + "/stdout.log").c_str(), system);
+        cmcl::jvm::PosixProcessorIo system;
+        const auto setup = cmcl::jvm::PrepareProcessorIo(own.c_str(), (own + "/stdout.log").c_str(), system);
         io::Require(setup.ok(), "pair child stdio/cwd preparation failed");
         if (role == "target") {
             archive = installCandidate(rootPath, rootFd, major, *report);
@@ -487,13 +487,13 @@ void runNativeTempPairChild(NativeChildProcess_Args args) {
             // 不申请writer/EX、不再次解压。target已经ready且持SH，client由生产jvmInit打开自己的SH。
             archive = archiveDigest(rootFd);
             io::Require(io::SmallFile(pairRoot.get(), "installed-sha256.txt", 66) == archive + "\n" &&
-                !amcl::jdk::InstallRecoveryRequired(rootPath, major), "pair shared installed slot is not sealed");
+                !cmcl::jdk::InstallRecoveryRequired(rootPath, major), "pair shared installed slot is not sealed");
         }
         const auto self = std::to_string(getpid());
         std::string target = role == "target" ? self : parts[3];
         io::Require(!target.empty() && target.size() <= 10 && target.find_first_not_of("0123456789") == std::string::npos &&
             (role == "target" || target != self), "pair target PID is not a distinct real parent-owned child");
-        io::Require(setenv("AMCL_GAME_DIR", own.c_str(), 1) == 0, "pair tool directory unavailable");
+        io::Require(setenv("CMCL_GAME_DIR", own.c_str(), 1) == 0, "pair tool directory unavailable");
         jvmSetForkChildMode(1); // 复用既有独立工具参数模式；本入口没有fork或继承VM。
         std::string classpath = own + "/qualification.jar";
         if (major == "8") {
@@ -503,8 +503,8 @@ void runNativeTempPairChild(NativeChildProcess_Args args) {
         }
         jvmSetClasspath(classpath.c_str()); jvmSetXmx(256);
         jvmSetCrashOutputPath((own + "/hs_err.log").c_str());
-        std::vector<std::string> options{"-Xcheck:jni", "-Djava.awt.headless=true", "-Damcl.native.temp.nonce=" + nonce,
-            "-Damcl.native.temp.role=" + role, "-Dsun.tools.attach.attachTimeout=2000", "-XX:ErrorFile=" + own + "/hs_err_pid%p.log"};
+        std::vector<std::string> options{"-Xcheck:jni", "-Djava.awt.headless=true", "-Dcmcl.native.temp.nonce=" + nonce,
+            "-Dcmcl.native.temp.role=" + role, "-Dsun.tools.attach.attachTimeout=2000", "-XX:ErrorFile=" + own + "/hs_err_pid%p.log"};
         if (major != "8") {
             const char* modern[] = {"--add-modules=jdk.attach,jdk.internal.jvmstat,jdk.management",
                 "--add-exports=java.base/jdk.internal.perf=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
@@ -539,7 +539,7 @@ void runNativeTempPairChild(NativeChildProcess_Args args) {
         const bool passed = failure.empty() && init == 0 && main == 0 && destroy == 0 && completion && !jvmGetJavaVM();
         const std::string text = "{\"schema\":1,\"profile\":\"native-temp-vms\",\"role\":" + quoted(role) +
             ",\"major\":" + quoted(major) + ",\"pid\":" + std::to_string(getpid()) + ",\"archiveSha256\":" + quoted(archive) +
-            ",\"fixtureSha256\":" + quoted(amcl::jdkqualification::FixtureJarSha256) +
+            ",\"fixtureSha256\":" + quoted(cmcl::jdkqualification::FixtureJarSha256) +
             ",\"installedHere\":" + (installedHere ? "true" : "false") + ",\"initResult\":" + std::to_string(init) +
             ",\"mainResult\":" + std::to_string(main) + ",\"destroyResult\":" + std::to_string(destroy) +
             ",\"completionProof\":" + (completion ? "true" : "false") + ",\"passed\":" + (passed ? "true" : "false") +

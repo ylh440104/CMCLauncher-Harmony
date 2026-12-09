@@ -44,7 +44,7 @@ index b87a17649..30cecb793 100644
      // Clean up GLES and EGL
      if (!_this->egl_data) {
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
-+        if (AMCL_GraphicsRuntimeRequired() && context) return SDL_SetError("AMCL: EGL display missing during context retirement");
++        if (CMCL_GraphicsRuntimeRequired() && context) return SDL_SetError("CMCL: EGL display missing during context retirement");
 +#endif
          return true;
      }
@@ -53,9 +53,9 @@ index b87a17649..30cecb793 100644
 -        _this->egl_data->eglDestroyContext(_this->egl_data->egl_display, egl_context);
 +#ifdef SDL_VIDEO_DRIVER_OPENHARMONY
 +        /* 宿主生命周期要求真实退休结果，不能在eglDestroyContext失败后抛弃owner。 */
-+        if (AMCL_GraphicsRuntimeRequired()) {
++        if (CMCL_GraphicsRuntimeRequired()) {
 +            if (!_this->egl_data->eglDestroyContext(_this->egl_data->egl_display, egl_context))
-+                return SDL_EGL_SetError("AMCL: context retirement failed", "eglDestroyContext");
++                return SDL_EGL_SetError("CMCL: context retirement failed", "eglDestroyContext");
 +        } else
 +#endif
 +        { _this->egl_data->eglDestroyContext(_this->egl_data->egl_display, egl_context); }
@@ -134,28 +134,28 @@ index 877df9266..60346a8de 100644
  #include "SDL_openharmonyevents.h"
  #include "SDL_openharmonyopengl.h"
  #include "../../core/openharmony/SDL_openharmony.h"
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
  #include "../../events/SDL_windowevents_c.h"
- #include "SDL_amclgraphicsobservation.h"
- #include "SDL_amclgraphicsruntime.h"
+ #include "SDL_cmclgraphicsobservation.h"
+ #include "SDL_cmclgraphicsruntime.h"
  
  /* 观测真实驱动调用本身，辅助 pbuffer 不进入游戏呈现样本。该耗时不是 GPU 执行时间。 */
- static bool OPENHARMONY_AMCL_ObservedSwap(SDL_VideoDevice *_this, SDL_WindowData *data, EGLint *error)
+ static bool OPENHARMONY_CMCL_ObservedSwap(SDL_VideoDevice *_this, SDL_WindowData *data, EGLint *error)
  {
-     const AMCL_GraphicsObserverV1 *observer = data->role == OPENHARMONY_WINDOW_PRESENTED ? AMCL_GraphicsObserver() : NULL;
-     const bool sample = AMCL_GraphicsSamplingEnabled(observer);
-+    const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
-+    const bool verify = runtime && runtime->structSize >= offsetof(AmclGraphicsRuntimeV1, reserveContext) && runtime->presentSequence;
+     const CMCL_GraphicsObserverV1 *observer = data->role == OPENHARMONY_WINDOW_PRESENTED ? CMCL_GraphicsObserver() : NULL;
+     const bool sample = CMCL_GraphicsSamplingEnabled(observer);
++    const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
++    const bool verify = runtime && runtime->structSize >= offsetof(CmclGraphicsRuntimeV1, reserveContext) && runtime->presentSequence;
 +    const uint64_t before_present = verify ? runtime->presentSequence() : 0;
-+    data->amcl_last_swap_presented = false;
++    data->cmcl_last_swap_presented = false;
      const Uint64 before = sample ? SDL_GetTicksNS() : 0;
      const bool result = SDL_EGL_SwapBuffersWithError(_this, data->egl_surface, error);
-+    data->amcl_last_swap_presented = verify ? runtime->presentSequence() > before_present : result;
++    data->cmcl_last_swap_presented = verify ? runtime->presentSequence() > before_present : result;
      if (observer) observer->swapped("SDL3", sample ? SDL_GetTicksNS() - before : 0, result ? 1 : 0, (uint32_t)*error);
 +    /* present成功后下一帧acquire仍可能失败；先记真实帧再交回错误，避免把已出帧
 +     * 的终局误当首帧前故障。辅助pbuffer永远不通知输入或学习历史。 */
-+    if (data->role == OPENHARMONY_WINDOW_PRESENTED && data->amcl_last_swap_presented) {
-+        OPENHARMONY_AMCL_NotifyFramePresented();
++    if (data->role == OPENHARMONY_WINDOW_PRESENTED && data->cmcl_last_swap_presented) {
++        OPENHARMONY_CMCL_NotifyFramePresented();
 +        ((SDL_VideoData *)_this->internal)->presented_notify++;
 +        ((SDL_VideoData *)_this->internal)->presented_swap_success++;
 +    }
@@ -193,11 +193,11 @@ index 877df9266..60346a8de 100644
  static bool OPENHARMONY_GLES_NativeGlRequired(void)
  {
      /* 宿主模式按冻结context协议选API；环境变更不改变MobileGL/系统GL的桌面语义。 */
-     if (AMCL_GraphicsRuntimeRequired()) {
-         const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
+     if (CMCL_GraphicsRuntimeRequired()) {
+         const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
          return runtime && SDL_strcmp(runtime->contextApi, "desktop-gl") == 0;
      }
-     const char *native_gl = SDL_getenv("AMCL_NATIVE_GL_ACTIVE");
+     const char *native_gl = SDL_getenv("CMCL_NATIVE_GL_ACTIVE");
      return native_gl && SDL_strcmp(native_gl, "1") == 0;
 @@ -899,153 +911,184 @@ SDL_EGLSurface OPENHARMONY_GLES_GetEGLSurface(SDL_VideoDevice *_this,
      (void)_this;
@@ -205,7 +205,7 @@ index 877df9266..60346a8de 100644
          return EGL_NO_SURFACE;
      }
      if (window->internal->surface_state != OPENHARMONY_SURFACE_READY ||
-         window->internal->amcl_surface_suspended) {
+         window->internal->cmcl_surface_suspended) {
          return EGL_NO_SURFACE;
      }
      return (SDL_EGLSurface)window->internal->egl_surface;
@@ -231,7 +231,7 @@ index 877df9266..60346a8de 100644
      }
      SDL_WindowData *data = window->internal;
      if (data->surface_state != OPENHARMONY_SURFACE_READY ||
-         data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
+         data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
          SDL_SetError("OpenHarmony: cannot create a context for an unavailable window surface");
          return NULL;
      }
@@ -242,16 +242,16 @@ index 877df9266..60346a8de 100644
      }
 +    /* context资格与window角色独立。Minecraft utility/main绑定同一个context，所以
 +     * 切换surface不申请额外资格；真正第二个独立/共享context必须通过公共实测门。 */
-+    const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
++    const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
 +    uint64_t permit = 0;
-+    if (AMCL_GraphicsRuntimeRequired()) {
++    if (CMCL_GraphicsRuntimeRequired()) {
 +        if (!runtime || runtime->structSize < sizeof(*runtime) || !runtime->reserveContext ||
 +            !runtime->commitContext || !runtime->retireContext) {
-+            SDL_SetError("AMCL: context admission protocol is unavailable"); return NULL;
++            SDL_SetError("CMCL: context admission protocol is unavailable"); return NULL;
 +        }
 +        void *shared = _this->gl_config.share_with_current_context ? SDL_GL_GetCurrentContext() : NULL;
 +        permit = runtime->reserveContext(shared);
-+        if (!permit) { SDL_SetError("AMCL: additional/shared context capability is unverified"); return NULL; }
++        if (!permit) { SDL_SetError("CMCL: additional/shared context capability is unverified"); return NULL; }
 +    }
      SDL_Window *previous_window = SDL_GL_GetCurrentWindow();
      result = SDL_EGL_CreateContext(_this, data->egl_surface);
@@ -266,18 +266,18 @@ index 877df9266..60346a8de 100644
          data->is_current = true;
          /* 新context尚未交付游戏，调用宿主中立功能探针。旧宿主没有尾部时保留既有行为；
           * 失败保留WindowData中的context身份，标记终局，绝不退回另一个GL provider。 */
--        const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
+-        const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
 -        if (runtime && runtime->structSize >= sizeof(*runtime) && runtime->inspectContext &&
 +        if (runtime && (!runtime->commitContext(permit, result))) {
 +            OPENHARMONY_GLES_MarkRendererFatal(window, "context-permit-commit");
-+            SDL_SetError("AMCL: context identity could not be committed"); return NULL;
++            SDL_SetError("CMCL: context identity could not be committed"); return NULL;
 +        }
-+        if (runtime && runtime->structSize >= offsetof(AmclGraphicsRuntimeV1, presentSequence) && runtime->inspectContext &&
++        if (runtime && runtime->structSize >= offsetof(CmclGraphicsRuntimeV1, presentSequence) && runtime->inspectContext &&
              !runtime->inspectContext(_this->egl_data->egl_display, _this->egl_data->egl_config,
                  result, data->egl_surface, _this->gl_config.major_version, _this->gl_config.minor_version,
                  _this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_CORE ? 0x00032001 : 0)) {
              OPENHARMONY_GLES_MarkRendererFatal(window, "functional-probe-retirement");
-             SDL_SetError("AMCL: graphics functional probe requires process restart");
+             SDL_SetError("CMCL: graphics functional probe requires process restart");
              return NULL;
          }
          if (!OPENHARMONY_GLES_ReplaySwapInterval(
@@ -321,12 +321,12 @@ index 877df9266..60346a8de 100644
 +     * 上游SDL_GL_DestroyContext忽略release失败，故这里核验并重试实际解绑。 */
 +    for (SDL_Window *owner = _this->windows; owner; owner = owner->next) {
 +        SDL_WindowData *data = owner->internal;
-+        if (data && (data->last_context == context || data->amcl_resume_context == context) &&
++        if (data && (data->last_context == context || data->cmcl_resume_context == context) &&
 +            ((data->owner_thread && data->owner_thread != SDL_GetCurrentThreadID()) ||
-+             (data->amcl_resume_thread && data->amcl_resume_thread != SDL_GetCurrentThreadID())))
-+            return SDL_SetError("AMCL: context destruction requires its owner thread");
++             (data->cmcl_resume_thread && data->cmcl_resume_thread != SDL_GetCurrentThreadID())))
++            return SDL_SetError("CMCL: context destruction requires its owner thread");
 +    }
-+    const AmclGraphicsRuntimeV1 *runtime = AMCL_GraphicsRuntime();
++    const CmclGraphicsRuntimeV1 *runtime = CMCL_GraphicsRuntime();
 +    EGLContext (*get_current)(void) = runtime ? (EGLContext (*)(void))runtime->eglProc("eglGetCurrentContext") : NULL;
 +    if ((get_current ? get_current() == context : SDL_GL_GetCurrentContext() == context) &&
 +        !SDL_EGL_MakeCurrent(_this, NULL, NULL)) return false;
@@ -341,9 +341,9 @@ index 877df9266..60346a8de 100644
              data->owner_thread = 0;
              data->is_current = false;
          }
-         if (data->amcl_resume_context == context) {
-             data->amcl_resume_context = NULL;
-             data->amcl_resume_thread = 0;
+         if (data->cmcl_resume_context == context) {
+             data->cmcl_resume_context = NULL;
+             data->cmcl_resume_thread = 0;
              if (data->surface_state == OPENHARMONY_SURFACE_RECREATE_PENDING) {
                  data->surface_state = OPENHARMONY_SURFACE_LOST;
              }
@@ -351,7 +351,7 @@ index 877df9266..60346a8de 100644
      }
 -    return SDL_EGL_DestroyContext(_this, context);
 +    if (runtime && runtime->structSize >= sizeof(*runtime) && runtime->retireContext && !runtime->retireContext(context))
-+        return SDL_SetError("AMCL: retired context was absent from its owner ledger");
++        return SDL_SetError("CMCL: retired context was absent from its owner ledger");
 +    return true;
  }
  
@@ -367,7 +367,7 @@ index 877df9266..60346a8de 100644
          return SDL_SetError("OpenHarmony: cannot swap an uninitialized window");
      }
      const SDL_WindowID window_id = window->id;
-     OPENHARMONY_AMCL_UpdatePresentedForeground();
+     OPENHARMONY_CMCL_UpdatePresentedForeground();
      window = SDL_GetWindowFromID(window_id);
      if (!window || !window->internal) {
          return SDL_SetError("OpenHarmony: window was destroyed during lifecycle update");
@@ -404,23 +404,23 @@ index 877df9266..60346a8de 100644
      data = window->internal;
      if (!data || data->role != OPENHARMONY_WINDOW_PRESENTED ||
          data->surface_state != OPENHARMONY_SURFACE_READY ||
-         data->amcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
+         data->cmcl_surface_suspended || data->egl_surface == EGL_NO_SURFACE) {
          return SDL_SetError("OpenHarmony: presented surface is unavailable");
      }
      EGLint swap_error = EGL_SUCCESS;
-     result = OPENHARMONY_AMCL_ObservedSwap(_this, data, &swap_error);
+     result = OPENHARMONY_CMCL_ObservedSwap(_this, data, &swap_error);
      if (!result && (swap_error == EGL_BAD_SURFACE ||
                      swap_error == EGL_BAD_NATIVE_WINDOW)) {
          /* A BufferQueue can fail before the host publishes a new generation.
           * Force one full broker revalidation/rebuild and retry exactly once. */
-         if (OPENHARMONY_AMCL_PreparePresentedWindow(
+         if (OPENHARMONY_CMCL_PreparePresentedWindow(
                  _this, window, context, true)) {
              window = SDL_GetWindowFromID(window_id);
              if (!window || !window->internal) {
                  return false;
              }
              data = window->internal;
-             result = OPENHARMONY_AMCL_ObservedSwap(_this, data, &swap_error);
+             result = OPENHARMONY_CMCL_ObservedSwap(_this, data, &swap_error);
          } else if (OPENHARMONY_GLES_IsRecoveryDeferred(
                         SDL_GetWindowFromID(window_id))) {
              videodata->swap_fail++;
@@ -435,7 +435,7 @@ index 877df9266..60346a8de 100644
      if (result) {
          videodata->swap_ok++;
 -        if (data->role == OPENHARMONY_WINDOW_PRESENTED) {
--            OPENHARMONY_AMCL_NotifyFramePresented();
+-            OPENHARMONY_CMCL_NotifyFramePresented();
 -            videodata->presented_notify++;
 -            videodata->presented_swap_success++;
 -        }
@@ -444,7 +444,7 @@ index 877df9266..60346a8de 100644
          SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
                       "OPENHARMONY_WINDOW schema=1 event=swap_fail role=presented id=%u config_id=%d generation=%" SDL_PRIu64 " egl_error=0x%x",
                       (unsigned int)window->id, data->egl_config_id,
-                      data->amcl_generation, (unsigned int)swap_error);
+                      data->cmcl_generation, (unsigned int)swap_error);
          /* CONTEXT_LOST is immediately fatal; BAD_SURFACE/BAD_NATIVE_WINDOW
           * reached this block only after their single forced rebuild retry.
           * Every other final failure is fatal as well. */
@@ -524,7 +524,7 @@ index ffb81560c..6dddcc0be 100644
      SDL_ThreadID owner_thread;
      SDL_GLContext last_context;
      bool is_current;
-+    bool amcl_last_swap_presented; /* 实際呈现证据；EGL成功但暂缓时为false。 */
++    bool cmcl_last_swap_presented; /* 实際呈现证据；EGL成功但暂缓时为false。 */
  #ifdef SDL_VIDEO_OPENGL_EGL
      EGLSurface egl_surface;
      EGLContext egl_context; // We use this to preserve the context when losing focus
@@ -535,31 +535,31 @@ index ffb81560c..6dddcc0be 100644
      void *native_xcomponent;
      void *native_window;
  
-     // --- AMCL host-injected window lifecycle (see SDL_openharmonyamcl.c) ---
+     // --- CMCL host-injected window lifecycle (see SDL_openharmonycmcl.c) ---
      // Which broker publication generation this window has fully adopted; 0
      // until the first valid broker snapshot is committed.
      // Compared against the broker's lock-free peek once per event pump.
-     Uint64 amcl_generation;
+     Uint64 cmcl_generation;
      // Set while the host has no usable surface (or a rebuild is incomplete):
      // swaps fail fast instead of touching a retired buffer queue.
-     bool amcl_surface_suspended;
+     bool cmcl_surface_suspended;
      /* Opaque ABI-v2 broker token. It is owned only by the presented role. */
      const void *native_window_lease_broker;
      bool native_window_lease_owned;
      Uint64 native_window_lease_generation;
      /* Logical presented GL session. Lease copies never own or release this token. */
-     AMCL_PresentationOwner presentation;
-     void *amcl_pending_native_window;
-     const void *amcl_pending_lease_broker;
-     bool amcl_pending_lease_owned;
-     Uint64 amcl_pending_generation;
-     int amcl_pending_width;
-     int amcl_pending_height;
-     bool amcl_recovery_in_progress;
+     CMCL_PresentationOwner presentation;
+     void *cmcl_pending_native_window;
+     const void *cmcl_pending_lease_broker;
+     bool cmcl_pending_lease_owned;
+     Uint64 cmcl_pending_generation;
+     int cmcl_pending_width;
+     int cmcl_pending_height;
+     bool cmcl_recovery_in_progress;
      // A surface rebuild was interrupted after this thread already unbound its
      // GL context; lets the same thread resume the rebuild on the next pump.
-     SDL_GLContext amcl_resume_context;
-     SDL_ThreadID amcl_resume_thread;
+     SDL_GLContext cmcl_resume_context;
+     SDL_ThreadID cmcl_resume_thread;
  };
  
  #endif // SDL_openharmonywindow_h_
@@ -569,72 +569,72 @@ index 000000000..1b6abf70a
 --- /dev/null
 +++ b/src/video/openharmony/graphics_context_abi.h
 @@ -0,0 +1,51 @@
-+#ifndef AMCL_GRAPHICS_CONTEXT_ABI_H
-+#define AMCL_GRAPHICS_CONTEXT_ABI_H
++#ifndef CMCL_GRAPHICS_CONTEXT_ABI_H
++#define CMCL_GRAPHICS_CONTEXT_ABI_H
 +#include <stdint.h>
 +#ifdef __cplusplus
-+#define AMCL_CONTEXT_DEFAULT(value) = value
++#define CMCL_CONTEXT_DEFAULT(value) = value
 +#else
-+#define AMCL_CONTEXT_DEFAULT(value)
++#define CMCL_CONTEXT_DEFAULT(value)
 +#endif
 +
 +/** 窗口前端与进程owner交换的C资源记录。只包含固定宽度数值、驱动句柄和进程期
 + * 字符串指针，不包含std::string、智能指针、互斥或虚函数。调用期间由context owner
 + * 线程独占；所有权仍留在窗口会话中，结构本身不取得NativeWindow引用。
 + */
-+typedef struct AmclEglFailureV1 {
-+    const char* stage AMCL_CONTEXT_DEFAULT("");
-+    int32_t error AMCL_CONTEXT_DEFAULT(0x3000);
-+    uint32_t driverFailure AMCL_CONTEXT_DEFAULT(0);
-+} AmclEglFailureV1;
-+typedef struct AmclGraphicsContextStateV1 {
-+    int32_t width AMCL_CONTEXT_DEFAULT(0), height AMCL_CONTEXT_DEFAULT(0), shouldClose AMCL_CONTEXT_DEFAULT(0);
-+    int32_t swapInterval AMCL_CONTEXT_DEFAULT(0);
-+    uint32_t swapIntervalSet AMCL_CONTEXT_DEFAULT(0);
-+    void* display AMCL_CONTEXT_DEFAULT(0);
-+    void* surface AMCL_CONTEXT_DEFAULT(0);
-+    void* parkingSurface AMCL_CONTEXT_DEFAULT(0);
-+    void* context AMCL_CONTEXT_DEFAULT(0);
-+    void* shareContext AMCL_CONTEXT_DEFAULT(0);
-+    void* config AMCL_CONTEXT_DEFAULT(0);
-+    int32_t actualContextMajor AMCL_CONTEXT_DEFAULT(0), actualContextMinor AMCL_CONTEXT_DEFAULT(0);
-+    int32_t actualContextProfile AMCL_CONTEXT_DEFAULT(0), actualContextFlags AMCL_CONTEXT_DEFAULT(0);
-+    void* nativeWindow AMCL_CONTEXT_DEFAULT(0);
-+    int32_t contextOwnerTid AMCL_CONTEXT_DEFAULT(0);
-+    uint32_t eglSurfaceDetachPending AMCL_CONTEXT_DEFAULT(0), eglTeardownPending AMCL_CONTEXT_DEFAULT(0);
-+    uint32_t contextLostFatal AMCL_CONTEXT_DEFAULT(0), auxiliary AMCL_CONTEXT_DEFAULT(0);
-+    uint64_t shareGroup AMCL_CONTEXT_DEFAULT(0), contextPermit AMCL_CONTEXT_DEFAULT(0);
-+    AmclEglFailureV1 lastFailure;
-+} AmclGraphicsContextStateV1;
++typedef struct CmclEglFailureV1 {
++    const char* stage CMCL_CONTEXT_DEFAULT("");
++    int32_t error CMCL_CONTEXT_DEFAULT(0x3000);
++    uint32_t driverFailure CMCL_CONTEXT_DEFAULT(0);
++} CmclEglFailureV1;
++typedef struct CmclGraphicsContextStateV1 {
++    int32_t width CMCL_CONTEXT_DEFAULT(0), height CMCL_CONTEXT_DEFAULT(0), shouldClose CMCL_CONTEXT_DEFAULT(0);
++    int32_t swapInterval CMCL_CONTEXT_DEFAULT(0);
++    uint32_t swapIntervalSet CMCL_CONTEXT_DEFAULT(0);
++    void* display CMCL_CONTEXT_DEFAULT(0);
++    void* surface CMCL_CONTEXT_DEFAULT(0);
++    void* parkingSurface CMCL_CONTEXT_DEFAULT(0);
++    void* context CMCL_CONTEXT_DEFAULT(0);
++    void* shareContext CMCL_CONTEXT_DEFAULT(0);
++    void* config CMCL_CONTEXT_DEFAULT(0);
++    int32_t actualContextMajor CMCL_CONTEXT_DEFAULT(0), actualContextMinor CMCL_CONTEXT_DEFAULT(0);
++    int32_t actualContextProfile CMCL_CONTEXT_DEFAULT(0), actualContextFlags CMCL_CONTEXT_DEFAULT(0);
++    void* nativeWindow CMCL_CONTEXT_DEFAULT(0);
++    int32_t contextOwnerTid CMCL_CONTEXT_DEFAULT(0);
++    uint32_t eglSurfaceDetachPending CMCL_CONTEXT_DEFAULT(0), eglTeardownPending CMCL_CONTEXT_DEFAULT(0);
++    uint32_t contextLostFatal CMCL_CONTEXT_DEFAULT(0), auxiliary CMCL_CONTEXT_DEFAULT(0);
++    uint64_t shareGroup CMCL_CONTEXT_DEFAULT(0), contextPermit CMCL_CONTEXT_DEFAULT(0);
++    CmclEglFailureV1 lastFailure;
++} CmclGraphicsContextStateV1;
 +
 +// 请求参数与资源状态分开；create只用context请求，attach只用新窗口及其权威几何。
-+typedef struct AmclGraphicsContextRequestV1 {
++typedef struct CmclGraphicsContextRequestV1 {
 +    int32_t major, minor, profile;
 +    uint32_t forward;
 +    void* nativeWindow;
 +    int32_t width, height;
-+} AmclGraphicsContextRequestV1;
-+#define AMCL_CONTEXT_CREATE 1u
-+#define AMCL_CONTEXT_SUSPEND 2u
-+#define AMCL_CONTEXT_ATTACH 3u
-+#define AMCL_CONTEXT_DESTROY 4u
-+#undef AMCL_CONTEXT_DEFAULT
++} CmclGraphicsContextRequestV1;
++#define CMCL_CONTEXT_CREATE 1u
++#define CMCL_CONTEXT_SUSPEND 2u
++#define CMCL_CONTEXT_ATTACH 3u
++#define CMCL_CONTEXT_DESTROY 4u
++#undef CMCL_CONTEXT_DEFAULT
 +#endif
 diff --git a/src/video/openharmony/graphics_runtime_abi.h b/src/video/openharmony/graphics_runtime_abi.h
 index 370372953..d45859610 100644
 --- a/src/video/openharmony/graphics_runtime_abi.h
 +++ b/src/video/openharmony/graphics_runtime_abi.h
 @@ -1,20 +1,37 @@
- #ifndef AMCL_GRAPHICS_RUNTIME_ABI_H
- #define AMCL_GRAPHICS_RUNTIME_ABI_H
+ #ifndef CMCL_GRAPHICS_RUNTIME_ABI_H
+ #define CMCL_GRAPHICS_RUNTIME_ABI_H
  #include <stdint.h>
 +#include "graphics_context_abi.h"
- #define AMCL_GRAPHICS_RUNTIME_ENV "AMCL_GRAPHICS_RUNTIME_V1"
+ #define CMCL_GRAPHICS_RUNTIME_ENV "CMCL_GRAPHICS_RUNTIME_V1"
  /** 冻结后发布的公共C描述符。字符串/函数指针由中立运行时保留到进程退出；消费者
   * 先校验环境中的PID，再解引用并核验尺寸/版本。无有效表时宿主路线必须拒绝启动，
   * 不能另选系统库。窗口前端不需要认识GLFW、C++类或另一个linker namespace。
   */
- typedef struct AmclGraphicsRuntimeV1 {
+ typedef struct CmclGraphicsRuntimeV1 {
      uint32_t structSize, abiVersion;
      uint64_t processId;
      const char* profile;
@@ -653,12 +653,12 @@ index 370372953..d45859610 100644
 +    int (*commitContext)(uint64_t permit, void* context);
 +    int (*retireContext)(void* context);
 +    // 跨映像只传递C记录与有界错误缓冲区；实现和内部资源账本完全留在唯一owner。
-+    int (*contextOperation)(uint32_t operation, AmclGraphicsContextStateV1* state, uint32_t stateSize,
-+        const AmclGraphicsContextRequestV1* request, int32_t threadId, char* error, uint32_t errorCapacity);
++    int (*contextOperation)(uint32_t operation, CmclGraphicsContextStateV1* state, uint32_t stateSize,
++        const CmclGraphicsContextRequestV1* request, int32_t threadId, char* error, uint32_t errorCapacity);
 +    int (*auxiliaryVerified)(int shared);
 +    int (*cleanupSafe)(void);
 +    const char* (*featuresJson)(void);
 +    const char* implementationIdentity;
 +    void* (*providerProc)(const char* name);
- } AmclGraphicsRuntimeV1;
+ } CmclGraphicsRuntimeV1;
  #endif

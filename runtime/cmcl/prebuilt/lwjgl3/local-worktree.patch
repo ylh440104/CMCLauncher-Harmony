@@ -8,17 +8,17 @@ diff --git a/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp b/modu
 +#include <cstdio>
 +// 完整VMA成功trace只供独立诊断构建使用；生产缺省不格式化、不求值参数、不写stdio。
 +// allocator API1.0限制和linear block兼容策略不受该开关影响。
-+#if defined(AMCL_VMA_DIAGNOSTICS) && AMCL_VMA_DIAGNOSTICS
-+#define AMCL_VMA_TRACE(...) do { std::fprintf(stderr, "[AMCL_VULKAN_VMA] " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
++#if defined(CMCL_VMA_DIAGNOSTICS) && CMCL_VMA_DIAGNOSTICS
++#define CMCL_VMA_TRACE(...) do { std::fprintf(stderr, "[CMCL_VULKAN_VMA] " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 +#else
-+#define AMCL_VMA_TRACE(...) do { } while (0)
++#define CMCL_VMA_TRACE(...) do { } while (0)
 +#endif
  DISABLE_WARNINGS()
  #ifdef __clang__
      _Pragma("GCC diagnostic ignored \"-Wnullability-completeness\"")
  #endif
  #define VMA_IMPLEMENTATION
-+#define AMCL_VMA_USE_LINEAR_BLOCKS 1
++#define CMCL_VMA_USE_LINEAR_BLOCKS 1
  #define VMA_STATIC_VULKAN_FUNCTIONS 0
  #define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
  #define VMA_SYSTEM_ALIGNED_MALLOC(size, alignment) org_lwjgl_aligned_alloc((alignment), (size))
@@ -27,7 +27,7 @@ diff --git a/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp b/modu
      VmaAllocator *pAllocator = (VmaAllocator *)(uintptr_t)pAllocatorAddress;
      UNUSED_PARAMS(__env, clazz)
 -    return (jint)vmaCreateAllocator(pCreateInfo, pAllocator);
-+    AMCL_VMA_TRACE("create_allocator begin instance=%llu physical=%llu device=%llu",
++    CMCL_VMA_TRACE("create_allocator begin instance=%llu physical=%llu device=%llu",
 +        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(pCreateInfo ? pCreateInfo->instance : VK_NULL_HANDLE)),
 +        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(pCreateInfo ? pCreateInfo->physicalDevice : VK_NULL_HANDLE)),
 +        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(pCreateInfo ? pCreateInfo->device : VK_NULL_HANDLE)));
@@ -39,10 +39,10 @@ diff --git a/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp b/modu
 +    // compatibility clamp only selects VMA's legacy requirements/bind path.
 +    VmaAllocatorCreateInfo adjusted = *pCreateInfo;
 +    adjusted.vulkanApiVersion = VK_API_VERSION_1_0;
-+    AMCL_VMA_TRACE("allocator_api requested=%u effective=%u",
++    CMCL_VMA_TRACE("allocator_api requested=%u effective=%u",
 +        pCreateInfo ? pCreateInfo->vulkanApiVersion : 0u, adjusted.vulkanApiVersion);
 +    const VkResult result = vmaCreateAllocator(&adjusted, pAllocator);
-+    AMCL_VMA_TRACE("create_allocator end result=%d allocator=%llu",
++    CMCL_VMA_TRACE("create_allocator end result=%d allocator=%llu",
 +        static_cast<int>(result),
 +        static_cast<unsigned long long>(pAllocator && *pAllocator ? reinterpret_cast<uintptr_t>(*pAllocator) : 0));
 +    return (jint)result;
@@ -54,14 +54,14 @@ diff --git a/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp b/modu
      VmaAllocationInfo *pAllocationInfo = (VmaAllocationInfo *)(uintptr_t)pAllocationInfoAddress;
      UNUSED_PARAMS(__env, clazz)
 -    return (jint)vmaCreateBuffer(allocator, pBufferCreateInfo, pAllocationCreateInfo, pBuffer, pAllocation, pAllocationInfo);
-+    AMCL_VMA_TRACE("create_buffer JNI begin allocator=%llu bufferInfo=%llu size=%llu usage=0x%X",
++    CMCL_VMA_TRACE("create_buffer JNI begin allocator=%llu bufferInfo=%llu size=%llu usage=0x%X",
 +        static_cast<unsigned long long>(allocatorAddress),
 +        static_cast<unsigned long long>(pBufferCreateInfoAddress),
 +        static_cast<unsigned long long>(pBufferCreateInfo ? pBufferCreateInfo->size : 0),
 +        pBufferCreateInfo ? pBufferCreateInfo->usage : 0u);
 +    const VkResult result = vmaCreateBuffer(allocator, pBufferCreateInfo, pAllocationCreateInfo,
 +        pBuffer, pAllocation, pAllocationInfo);
-+    AMCL_VMA_TRACE("create_buffer JNI end result=%d buffer=%llu allocation=%llu",
++    CMCL_VMA_TRACE("create_buffer JNI end result=%d buffer=%llu allocation=%llu",
 +        static_cast<int>(result),
 +        static_cast<unsigned long long>(pBuffer && *pBuffer ? reinterpret_cast<uintptr_t>(*pBuffer) : 0),
 +        static_cast<unsigned long long>(pAllocation && *pAllocation ? reinterpret_cast<uintptr_t>(*pAllocation) : 0));
@@ -76,8 +76,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
  
  VkResult VmaBlockVector::CreateBlock(VkDeviceSize blockSize, size_t* pNewBlockIndex)
  {
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("create_block begin size=%" PRIu64 " memoryType=%" PRIu32, blockSize, m_MemoryTypeIndex);
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("create_block begin size=%" PRIu64 " memoryType=%" PRIu32, blockSize, m_MemoryTypeIndex);
 +#endif
      VkMemoryAllocateInfo allocInfo = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
      allocInfo.pNext = m_pMemoryAllocateNext;
@@ -86,8 +86,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
  
      VkDeviceMemory mem = VK_NULL_HANDLE;
      VkResult res = m_hAllocator->AllocateVulkanMemory(&allocInfo, &mem);
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("create_block allocate end result=%d memory=%llu", (int)res,
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("create_block allocate end result=%d memory=%llu", (int)res,
 +        (unsigned long long)(mem ? (uintptr_t)mem : 0));
 +#endif
      if (res < 0)
@@ -97,8 +97,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
          m_Algorithm,
          m_BufferImageGranularity);
  
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("create_block metadata initialized memory=%llu", (unsigned long long)(mem ? (uintptr_t)mem : 0));
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("create_block metadata initialized memory=%llu", (unsigned long long)(mem ? (uintptr_t)mem : 0));
 +#endif
 +
      m_Blocks.push_back(pBlock);
@@ -107,8 +107,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
          *pNewBlockIndex = m_Blocks.size() - 1;
      }
 +
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("create_block end result=0 blocks=%zu", m_Blocks.size());
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("create_block end result=0 blocks=%zu", m_Blocks.size());
 +#endif
  
      return VK_SUCCESS;
@@ -117,7 +117,7 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
          if((m_GlobalMemoryTypeBits & (1U << memTypeIndex)) != 0)
          {
              const VkDeviceSize preferredBlockSize = CalcPreferredBlockSize(memTypeIndex);
-+            #if defined(AMCL_VMA_USE_LINEAR_BLOCKS)
++            #if defined(CMCL_VMA_USE_LINEAR_BLOCKS)
 +            // The OHOS mobile Vulkan compatibility path can stall inside the
 +            // TLSF metadata bootstrap immediately after vkAllocateMemory.
 +            // Keep the allocator API and memory ownership unchanged, but use
@@ -145,8 +145,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
          }
      }
  
-+    #if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("allocate_of_type block_vector begin size=%" PRIu64 " alignment=%" PRIu64 " type=%" PRIu32,
++    #if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("allocate_of_type block_vector begin size=%" PRIu64 " alignment=%" PRIu64 " type=%" PRIu32,
 +        size, alignment, memTypeIndex);
 +    #endif
      res = blockVector.Allocate(
@@ -156,8 +156,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
          suballocType,
          allocationCount,
          pAllocations);
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("allocate_of_type block_vector end result=%d allocation=%llu", (int)res,
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("allocate_of_type block_vector end result=%d allocation=%llu", (int)res,
 +        (unsigned long long)(pAllocations && *pAllocations ? (uintptr_t)*pAllocations : 0));
 +#endif
      if(res == VK_SUCCESS)
@@ -167,8 +167,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
      VmaAllocation* pAllocation,
      VmaAllocationInfo* pAllocationInfo)
  {
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("create_buffer begin size=%" PRIu64 " usage=0x%X", pBufferCreateInfo ? pBufferCreateInfo->size : 0,
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("create_buffer begin size=%" PRIu64 " usage=0x%X", pBufferCreateInfo ? pBufferCreateInfo->size : 0,
 +        pBufferCreateInfo ? pBufferCreateInfo->usage : 0u);
 +#endif
      *pBuffer = VK_NULL_HANDLE;
@@ -178,8 +178,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
      // 1. Create VkBuffer.
      VkResult res = (*m_VulkanFunctions.vkCreateBuffer)(m_hDevice, pBufferCreateInfo,
          GetAllocationCallbacks(), pBuffer);
-+#if defined(AMCL_VMA_TRACE)
-+    AMCL_VMA_TRACE("create_buffer vkCreateBuffer result=%d buffer=%llu", (int)res,
++#if defined(CMCL_VMA_TRACE)
++    CMCL_VMA_TRACE("create_buffer vkCreateBuffer result=%d buffer=%llu", (int)res,
 +        (unsigned long long)(*pBuffer ? (uintptr_t)*pBuffer : 0));
 +#endif
      if (res >= 0)
@@ -189,8 +189,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
          bool prefersDedicatedAllocation = false;
          GetBufferMemoryRequirements(*pBuffer, vkMemReq,
              requiresDedicatedAllocation, prefersDedicatedAllocation);
-+#if defined(AMCL_VMA_TRACE)
-+        AMCL_VMA_TRACE("create_buffer requirements size=%" PRIu64 " alignment=%" PRIu64 " typeBits=0x%X dedicated=%d preferred=%d",
++#if defined(CMCL_VMA_TRACE)
++        CMCL_VMA_TRACE("create_buffer requirements size=%" PRIu64 " alignment=%" PRIu64 " typeBits=0x%X dedicated=%d preferred=%d",
 +            vkMemReq.size, vkMemReq.alignment, vkMemReq.memoryTypeBits,
 +            requiresDedicatedAllocation ? 1 : 0, prefersDedicatedAllocation ? 1 : 0);
 +#endif
@@ -201,8 +201,8 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
              VMA_SUBALLOCATION_TYPE_BUFFER,
              1, // allocationCount
              pAllocation);
-+#if defined(AMCL_VMA_TRACE)
-+        AMCL_VMA_TRACE("create_buffer allocation result=%d allocation=%llu", (int)res,
++#if defined(CMCL_VMA_TRACE)
++        CMCL_VMA_TRACE("create_buffer allocation result=%d allocation=%llu", (int)res,
 +            (unsigned long long)(*pAllocation ? (uintptr_t)*pAllocation : 0));
 +#endif
          if (res >= 0)
@@ -210,14 +210,14 @@ diff --git a/modules/lwjgl/vma/src/main/c/vk_mem_alloc.h b/modules/lwjgl/vma/src
              // 3. Bind buffer with memory.
              if ((pAllocationCreateInfo->flags & VMA_ALLOCATION_CREATE_DONT_BIND_BIT) == 0)
              {
-+#if defined(AMCL_VMA_TRACE)
-+                AMCL_VMA_TRACE("create_buffer bind begin buffer=%llu allocation=%llu",
++#if defined(CMCL_VMA_TRACE)
++                CMCL_VMA_TRACE("create_buffer bind begin buffer=%llu allocation=%llu",
 +                    (unsigned long long)(*pBuffer ? (uintptr_t)*pBuffer : 0),
 +                    (unsigned long long)(*pAllocation ? (uintptr_t)*pAllocation : 0));
 +#endif
                  res = BindBufferMemory(*pAllocation, 0, *pBuffer, VMA_NULL);
-+#if defined(AMCL_VMA_TRACE)
-+                AMCL_VMA_TRACE("create_buffer bind end result=%d", (int)res);
++#if defined(CMCL_VMA_TRACE)
++                CMCL_VMA_TRACE("create_buffer bind end result=%d", (int)res);
 +#endif
              }
              if (res >= 0)

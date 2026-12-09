@@ -1,7 +1,7 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index f1a64d908..d6d960436 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -59,16 +59,12 @@
  //
  // Coordinate model
@@ -18,56 +18,56 @@ index f1a64d908..d6d960436 100644
 -// up as a large camera jump.
 +// The host cursor snapshot is the legacy fallback and the menu-absolute owner.
 +// Once the typed backend channel is ready, grabbed relative motion arrives as a
-+// dedicated AMCL_BACKEND_EVENT_RELATIVE record and must not also be derived
++// dedicated CMCL_BACKEND_EVENT_RELATIVE record and must not also be derived
 +// from the accumulated host cursor. Normal/menu mode continues to consume the
 +// absolute snapshot. Every owner transition invalidates the legacy baseline so
 +// the first fallback sample can never bridge two coordinate spaces.
 
- #include "SDL_openharmonyamcl.h"
+ #include "SDL_openharmonycmcl.h"
  #include "SDL_openharmonywindow.h"
 @@ -157,7 +153,14 @@
- #define AMCL_BACKEND_EVENT_BUTTON 2u
- #define AMCL_BACKEND_EVENT_WHEEL 3u
- #define AMCL_BACKEND_EVENT_RESET 4u
-+#define AMCL_BACKEND_EVENT_FOCUS 5u
-+#define AMCL_BACKEND_EVENT_CAPTURE 6u
-+#define AMCL_BACKEND_EVENT_RELATIVE 7u
- #define AMCL_BACKEND_EVENT_ABI_VERSION 1u
-+#define AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW (1u << 0)
-+#define AMCL_BACKEND_RELATIVE_FLAG_MASK AMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
-+#define AMCL_CAPTURE_REASON_NONE 0u
-+#define AMCL_CAPTURE_REASON_GRANTED 1u
- #define AMCL_BACKEND_ACTION_UP 3u
- #define AMCL_BACKEND_ACTION_DOWN 1u
- #define AMCL_BACKEND_ACTION_REPEAT 2u
-@@ -245,6 +248,34 @@ static bool OPENHARMONY_ValidateTypedEvent(const AMCL_BackendInputEvent *event)
+ #define CMCL_BACKEND_EVENT_BUTTON 2u
+ #define CMCL_BACKEND_EVENT_WHEEL 3u
+ #define CMCL_BACKEND_EVENT_RESET 4u
++#define CMCL_BACKEND_EVENT_FOCUS 5u
++#define CMCL_BACKEND_EVENT_CAPTURE 6u
++#define CMCL_BACKEND_EVENT_RELATIVE 7u
+ #define CMCL_BACKEND_EVENT_ABI_VERSION 1u
++#define CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW (1u << 0)
++#define CMCL_BACKEND_RELATIVE_FLAG_MASK CMCL_BACKEND_RELATIVE_FLAG_HARDWARE_RAW
++#define CMCL_CAPTURE_REASON_NONE 0u
++#define CMCL_CAPTURE_REASON_GRANTED 1u
+ #define CMCL_BACKEND_ACTION_UP 3u
+ #define CMCL_BACKEND_ACTION_DOWN 1u
+ #define CMCL_BACKEND_ACTION_REPEAT 2u
+@@ -245,6 +248,34 @@ static bool OPENHARMONY_ValidateTypedEvent(const CMCL_BackendInputEvent *event)
               * identical. */
              break;
 
-+        case AMCL_BACKEND_EVENT_FOCUS:
++        case CMCL_BACKEND_EVENT_FOCUS:
 +            if (event->action > 1u) {
 +                reason = "focus-value";
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_CAPTURE:
++        case CMCL_BACKEND_EVENT_CAPTURE:
 +            if (event->code < 0 || event->code > 1 || event->action > 1u) {
 +                reason = "capture-value";
 +            } else if (event->action != 0u &&
 +                       (event->code == 0 ||
-+                        event->resetReason != AMCL_CAPTURE_REASON_GRANTED)) {
++                        event->resetReason != CMCL_CAPTURE_REASON_GRANTED)) {
 +                reason = "capture-active-tuple";
 +            } else if (event->action == 0u &&
-+                       event->resetReason == AMCL_CAPTURE_REASON_GRANTED) {
++                       event->resetReason == CMCL_CAPTURE_REASON_GRANTED) {
 +                reason = "capture-inactive-granted";
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_RELATIVE:
++        case CMCL_BACKEND_EVENT_RELATIVE:
 +            if (isnan(event->wheelX) || isinf(event->wheelX) ||
 +                isnan(event->wheelY) || isinf(event->wheelY)) {
 +                reason = "relative-nonfinite";
-+            } else if ((event->modifiers & ~AMCL_BACKEND_RELATIVE_FLAG_MASK) != 0u) {
++            } else if ((event->modifiers & ~CMCL_BACKEND_RELATIVE_FLAG_MASK) != 0u) {
 +                reason = "relative-flags";
 +            }
 +            break;
@@ -85,7 +85,7 @@ index f1a64d908..d6d960436 100644
 +static bool host_deactivation_draining;
  static SDL_AtomicInt host_bridge_pid;
 
- static SDL_VideoData *OPENHARMONY_AMCL_GetVideoData(void);
+ static SDL_VideoData *OPENHARMONY_CMCL_GetVideoData(void);
 @@ -442,7 +476,10 @@ static void OPENHARMONY_ResetHostBridgeForPid(void)
          host_last_y = 0.0;
          host_last_grabbing = false;
@@ -95,8 +95,8 @@ index f1a64d908..d6d960436 100644
          host_presented_active = false;
 +        host_deactivation_draining = false;
          host_typed_attempts = 0;
-         SDL_SetAtomicInt(&host_typed_state, AMCL_TYPED_UNRESOLVED);
-         amcl_typed_malformed_events = 0;
+         SDL_SetAtomicInt(&host_typed_state, CMCL_TYPED_UNRESOLVED);
+         cmcl_typed_malformed_events = 0;
 @@ -874,7 +911,8 @@ static Uint8 OPENHARMONY_ButtonFromGlfwButton(int button)
  // ---------------------------------------------------------------------------
  // Cursor / look forwarding
@@ -148,13 +148,13 @@ index f1a64d908..d6d960436 100644
 +
 +static bool OPENHARMONY_ApplyTypedFocus(SDL_WindowID window_id, bool focused)
 +{
-+    SDL_Window *window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
++    SDL_Window *window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
 +    if (!window) {
 +        return false;
 +    }
 +    if (focused) {
 +        SDL_SetKeyboardFocus(window);
-+        window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
++        window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
 +        if (!window) {
 +            return false;
 +        }
@@ -165,7 +165,7 @@ index f1a64d908..d6d960436 100644
 +    if (SDL_GetKeyboardFocus() == window) {
 +        SDL_SetKeyboardFocus(NULL);
 +    }
-+    window = OPENHARMONY_AMCL_GetLiveInputWindow(window_id);
++    window = OPENHARMONY_CMCL_GetLiveInputWindow(window_id);
 +    if (!window) {
 +        return false;
 +    }
@@ -176,7 +176,7 @@ index f1a64d908..d6d960436 100644
 +}
 +
 +static void OPENHARMONY_ApplyTypedCapture(
-+    const AMCL_BackendInputEvent *event)
++    const CMCL_BackendInputEvent *event)
 +{
 +    host_capture_requested = event->code != 0;
 +    host_capture_active = event->action != 0u;
@@ -185,7 +185,7 @@ index f1a64d908..d6d960436 100644
 +     * an explicit release or a non-NONE loss result exits relative mode. */
 +    if (!host_capture_requested ||
 +        (!host_capture_active &&
-+         event->resetReason != AMCL_CAPTURE_REASON_NONE)) {
++         event->resetReason != CMCL_CAPTURE_REASON_NONE)) {
 +        host_baseline_valid = false;
 +        OPENHARMONY_DisableRelativeModeForHostLoss();
 +    }
@@ -204,18 +204,18 @@ index f1a64d908..d6d960436 100644
              host_baseline_valid = false;
              break;
 
-+        case AMCL_BACKEND_EVENT_FOCUS:
++        case CMCL_BACKEND_EVENT_FOCUS:
 +            if (!OPENHARMONY_ApplyTypedFocus(
 +                    input_window_id, event.action != 0u)) {
 +                return;
 +            }
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_CAPTURE:
++        case CMCL_BACKEND_EVENT_CAPTURE:
 +            OPENHARMONY_ApplyTypedCapture(&event);
 +            break;
 +
-+        case AMCL_BACKEND_EVENT_RELATIVE:
++        case CMCL_BACKEND_EVENT_RELATIVE:
 +            if (host_capture_requested && host_capture_active &&
 +                SDL_GetRelativeMouseMode() &&
 +                (event.wheelX != 0.0f || event.wheelY != 0.0f)) {
@@ -228,8 +228,8 @@ index f1a64d908..d6d960436 100644
          default:
              break;  // unknown host event; ignore rather than guess.
          }
-@@ -1228,10 +1354,11 @@ void OPENHARMONY_AMCL_PumpEvents(void)
-         typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
+@@ -1228,10 +1354,11 @@ void OPENHARMONY_CMCL_PumpEvents(void)
+         typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
          bridge->typed_activated = true;
      }
 -    // Cursor and grab stay on the legacy accessors in both cases: the host's
@@ -244,7 +244,7 @@ index f1a64d908..d6d960436 100644
      // ⭐ BOTH channels, and that is not a contradiction -- they carry disjoint
      // sources. Getting this wrong in either direction is a real bug, so the
      // reasoning is spelled out rather than summarised:
-@@ -1250,7 +1377,7 @@ void OPENHARMONY_AMCL_PumpEvents(void)
+@@ -1250,7 +1377,7 @@ void OPENHARMONY_CMCL_PumpEvents(void)
      //     UNAVAILABLE result below latches on.
      //
      // So: typed first (physical, already SDL-encoded), then the ring (the rest).
@@ -253,7 +253,7 @@ index f1a64d908..d6d960436 100644
          OPENHARMONY_PumpTypedEvents(bridge);
      }
      OPENHARMONY_PumpHostEvents(bridge);
-@@ -1261,7 +1388,8 @@ void OPENHARMONY_AMCL_PumpEvents(void)
+@@ -1261,7 +1388,8 @@ void OPENHARMONY_CMCL_PumpEvents(void)
      // later (the user had to tap twice). Sample once more after the ring so DOWN's absolute
      // position enters SDL now. The host holds PRESS until a successful present, so this MOTION is
      // consumed while the menu is still open and cannot leak into relative camera movement.
@@ -262,10 +262,10 @@ index f1a64d908..d6d960436 100644
 +    OPENHARMONY_PumpHostCursor(bridge, typed_relative_owner);
  }
 
- void OPENHARMONY_AMCL_NotifyFramePresented(void)
-@@ -1288,6 +1416,26 @@ void OPENHARMONY_AMCL_NotifyFramePresented(void)
+ void OPENHARMONY_CMCL_NotifyFramePresented(void)
+@@ -1288,6 +1416,26 @@ void OPENHARMONY_CMCL_NotifyFramePresented(void)
 
- void OPENHARMONY_AMCL_SetPresentedActive(bool active)
+ void OPENHARMONY_CMCL_SetPresentedActive(bool active)
  {
 +    if (!active && host_deactivation_draining) {
 +        return;
@@ -290,15 +290,15 @@ index f1a64d908..d6d960436 100644
      /* A lifecycle edge is a held-input boundary, not just a producer toggle.
       * Clear both SDL keyboard and mouse state before changing the host cursors;
       * otherwise a key/button whose release arrived during a surface gap remains
-@@ -1315,7 +1463,6 @@ void OPENHARMONY_AMCL_SetPresentedActive(bool active)
+@@ -1315,7 +1463,6 @@ void OPENHARMONY_CMCL_SetPresentedActive(bool active)
              }
          }
      }
 -    SDL_Window *presented = OPENHARMONY_Window;
-     SDL_VideoData *videodata = OPENHARMONY_AMCL_GetVideoData();
+     SDL_VideoData *videodata = OPENHARMONY_CMCL_GetVideoData();
      if (presented && presented->internal &&
          presented->internal->native_xcomponent) {
-@@ -1364,6 +1511,8 @@ void OPENHARMONY_AMCL_SetPresentedActive(bool active)
+@@ -1364,6 +1511,8 @@ void OPENHARMONY_CMCL_SetPresentedActive(bool active)
          bridge->SetActive(0);
          bridge->legacy_activated = false;
      }
@@ -316,7 +316,7 @@ index f1a64d908..d6d960436 100644
      bridge->SetGrabState(enabled ? 1 : 0);
      // Force a re-baseline: the host switches coordinate spaces on this call.
      host_baseline_valid = false;
-@@ -1528,6 +1679,8 @@ void OPENHARMONY_AMCL_InitMouse(void)
+@@ -1528,6 +1679,8 @@ void OPENHARMONY_CMCL_InitMouse(void)
          host_bridge.legacy_activated = false;
      }
      host_presented_active = false;

@@ -5,7 +5,7 @@ diff --git a/jdk/make/Setup.gmk b/jdk/make/Setup.gmk
  # questions.
  #
  
-+# AMCL：三类javac入口均显式UTF-8；主类、构建工具及demo共享同一源码编码。
++# CMCL：三类javac入口均显式UTF-8；主类、构建工具及demo共享同一源码编码。
  DISABLE_WARNINGS := -Xlint:all,-deprecation,-unchecked,-rawtypes,-cast,-serial,-dep-ann,-static,-fallthrough,-try,-varargs,-empty,-finally
  
  # To build with all warnings enabled, do the following:
@@ -43,7 +43,7 @@ diff --git a/hotspot/make/linux/makefiles/rules.make b/hotspot/make/linux/makefi
  BOOT_SOURCE_LANGUAGE_VERSION = 7
  BOOT_TARGET_CLASS_VERSION = 7
 -JAVAC_FLAGS = -g -encoding ascii
-+# AMCL：HotSpot构建工具保留中文源码，编译级别和其他检查保持原样。
++# CMCL：HotSpot构建工具保留中文源码，编译级别和其他检查保持原样。
 +JAVAC_FLAGS = -g -encoding UTF-8
  BOOTSTRAP_JAVAC_FLAGS = $(JAVAC_FLAGS) -source $(BOOT_SOURCE_LANGUAGE_VERSION) -target $(BOOT_TARGET_CLASS_VERSION)
  
@@ -56,7 +56,7 @@ diff --git a/common/autoconf/spec.gmk.in b/common/autoconf/spec.gmk.in
  POST_MCS_CMD:=@POST_MCS_CMD@
  
 -JAVA_FLAGS:=@JAVA_FLAGS@
-+# AMCL：BeanInfo/doclet等Java内嵌编译器使用构建JVM默认编码；不能依赖容器C locale。
++# CMCL：BeanInfo/doclet等Java内嵌编译器使用构建JVM默认编码；不能依赖容器C locale。
 +JAVA_FLAGS:=@JAVA_FLAGS@ -Dfile.encoding=UTF-8
  JAVA_FLAGS_BIG:=@JAVA_FLAGS_BIG@
  JAVA_FLAGS_SMALL:=@JAVA_FLAGS_SMALL@

@@ -3,7 +3,7 @@
  * 真正 Core/Source/adapter/bridge 均编译原文件，不重建输入政策或伪造 Ready。
  */
 #include "input/platform_input_ingress.h"
-#include "input/amcl_input_host_descriptor.h"
+#include "input/cmcl_input_host_descriptor.h"
 #include "input/adapters/glfw_input_adapter.h"
 #include "input/adapters/backend_input_bridge.h"
 #include "input/adapters/glfw_typed_absolute_route.h"
@@ -18,7 +18,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
-using namespace amcl::input;
+using namespace cmcl::input;
 
 @STATE@
 
@@ -40,8 +40,8 @@ static double g_typedWheelRemainderPx=0;
 static std::atomic<uint64_t> g_typedTextDecodeFailureCount{0};
 static std::atomic<uint64_t> g_typedTextSelectionDegradedCount{0};
 /** hilog 在宿主缺席；日志边缘不替代数据/资源准入或 callback 判据。 */
-#define AMCL_EXTERNAL_LOG_E(...)
-#define AMCL_EXTERNAL_LOG_W(...)
+#define CMCL_EXTERNAL_LOG_E(...)
+#define CMCL_EXTERNAL_LOG_W(...)
 #define LOG_TAG "IME_CORE_RANGE_HOST"
 void inputBridge_dispatchCharCodepoint(void*,unsigned int);
 void* inputBridge_replaceCharCallback(void*);
@@ -97,10 +97,10 @@ static void onSelection(void* context,const GlfwTextSelectionSinkEvent& event) {
     typedTextSelectionSink(context,event);
 }
 
-static const AmclInputHostApiV1* api=nullptr;
-static AmclInputSnapshotV1 snapshot() {
-    AmclInputSnapshotV1 value{};value.abiVersion=AMCL_INPUT_HOST_API_VERSION;value.structSize=sizeof(value);
-    CHECK(api->getSnapshot(&value)==AMCL_INPUT_OK);return value;
+static const CmclInputHostApiV1* api=nullptr;
+static CmclInputSnapshotV1 snapshot() {
+    CmclInputSnapshotV1 value{};value.abiVersion=CMCL_INPUT_HOST_API_VERSION;value.structSize=sizeof(value);
+    CHECK(api->getSnapshot(&value)==CMCL_INPUT_OK);return value;
 }
 /** drain 保原 adapter 的 Ready/owned ReadPacketBlob/ReleasePacket 和 callback 围栏。 */
 static void pump(GlfwInputAdapter& adapter) {
@@ -130,18 +130,18 @@ int main(int argc,char** argv) {
     const bool originalRange=mode=="document-range";
     const bool outside=mode=="document-selection-outside-preview";
     CHECK(withoutPreview||validOnly||originalRange||outside||mode=="document-selection-with-preview");
-    CHECK(selectEnvironment("AMCL_INPUT_SHADOW","0"));
-    CHECK(selectEnvironment("AMCL_GLFW_INPUT_BACKEND","legacy"));
-    api=amclInputGetHostApiV1();CHECK(api);
-    CHECK(amclInputHostDescriptorPublishV1(api)==AMCL_INPUT_HOST_DESCRIPTOR_OK);
-    amclSourceControlPublishV1();CHECK(amclSourceControlPrepareV1()==1);
+    CHECK(selectEnvironment("CMCL_INPUT_SHADOW","0"));
+    CHECK(selectEnvironment("CMCL_GLFW_INPUT_BACKEND","legacy"));
+    api=cmclInputGetHostApiV1();CHECK(api);
+    CHECK(cmclInputHostDescriptorPublishV1(api)==CMCL_INPUT_HOST_DESCRIPTOR_OK);
+    cmclSourceControlPublishV1();CHECK(cmclSourceControlPrepareV1()==1);
     GLFWwindow window;g_currentWindow=&window;glfwSetPreeditCallback(&window,onPreview);
     inputBridge_replaceCharCallback(reinterpret_cast<void*>(onCharacter));inputBridge_setKeyCallback(onKey);
     PlatformInputSurfaceCreated(800,600,22);PlatformInputFocusChanged(true);
-    AmclInputSurfaceContextPayload resource{};resource.generation=22;resource.windowId=22;resource.displayId=1;
+    CmclInputSurfaceContextPayload resource{};resource.generation=22;resource.windowId=22;resource.displayId=1;
     resource.widthPx=800;resource.heightPx=600;resource.density=1;
-    resource.validFields=AMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
-        AMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|AMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
+    resource.validFields=CMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
+        CMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|CMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
     CHECK(PlatformInputSurfaceContextChanged(resource));
     CHECK(inputBridge_configureMenuCursorConsumerV1(1,1)==1);
     (void)inputBridge_setInputReady(1);CHECK(inputBridge_setInputReady(1)==1);
@@ -151,7 +151,7 @@ int main(int argc,char** argv) {
     sink.textEditing=onEditing;sink.textSelection=onSelection;
     CHECK(adapter.Open(api,GlfwOhosInputMapper(),sink)==GlfwAdapterStatus::kOk);pump(adapter);
     CHECK(!PlatformInputPhysicalRouteUsesTyped());CHECK(PlatformInputTextSessionBegin(lease));pump(adapter);
-    AmclInputTextCoreResourceV1 original{};CHECK(amclInputOwnerReadTextResourceV1(&original)==1);
+    CmclInputTextCoreResourceV1 original{};CHECK(cmclInputOwnerReadTextResourceV1(&original)==1);
     CHECK(original.textSession==lease&&original.scope!=0);
     // Source不被窗口替身替代；原scope下的BACK pair实际写入共同ring并交付callback。
     CHECK(SourceOwnedTextKeyTap(original,259));pumpSource(&window);
@@ -198,7 +198,7 @@ int main(int argc,char** argv) {
     for(const auto& event:events)std::cout<<" "<<event.kind<<"(sequence="<<event.sequence<<",order="<<event.order<<")";
     if(!callbacks.empty())std::cout<<" previewScalars="<<callbacks[0].scalars.size()<<" caret="<<callbacks[0].caret;
     std::cout<<" degradation="<<g_typedTextSelectionDegradedCount.load()<<"\n";
-    CHECK(PlatformInputTextSessionEnd(lease));CHECK(amclInputOwnerValidateTextScopeV1(original.scope)==0);
+    CHECK(PlatformInputTextSessionEnd(lease));CHECK(cmclInputOwnerValidateTextScopeV1(original.scope)==0);
     CHECK(!SourceOwnedTextKeyTap(original,259));pump(adapter);pumpSource(&window);
     CHECK(SourceSnapshot().owners==0&&snapshot().blobBytes==0);
     CHECK(!window.preeditState||window.preeditState->text.empty());
@@ -209,7 +209,7 @@ int main(int argc,char** argv) {
     CHECK(!PlatformInputTextCommit(lease,reinterpret_cast<const uint8_t*>(document.data()),document.size()));
     pump(adapter);CHECK(callbacks.empty()&&events.empty()&&snapshot().blobBytes==0);
     CHECK(PlatformInputTextSessionBegin(lease+1));pump(adapter);
-    AmclInputTextCoreResourceV1 replacement{};CHECK(amclInputOwnerReadTextResourceV1(&replacement)==1);
+    CmclInputTextCoreResourceV1 replacement{};CHECK(cmclInputOwnerReadTextResourceV1(&replacement)==1);
     CHECK(replacement.textSession==lease+1&&replacement.scope!=original.scope);
     CHECK(!SourceOwnedTextKeyTap(original,259));
     callbacks.clear();events.clear();
@@ -217,7 +217,7 @@ int main(int argc,char** argv) {
     CHECK(!PlatformInputTextSelection(lease,0,1));pump(adapter);
     CHECK(callbacks.size()==1&&callbacks[0].scalars==expected&&callbacks[0].caret==static_cast<int>(editStart+editLength));
     CHECK(snapshot().blobBytes==0);CHECK(PlatformInputTextSessionEnd(lease+1));pump(adapter);
-    CHECK(amclInputOwnerValidateTextScopeV1(replacement.scope)==0&&window.preeditState->text.empty());
+    CHECK(cmclInputOwnerValidateTextScopeV1(replacement.scope)==0&&window.preeditState->text.empty());
     CHECK(adapter.Close()==GlfwAdapterStatus::kOk);PlatformInputSurfaceDestroyed(22);
     glfwOHOS_DestroyPreeditState(&window);g_currentWindow=nullptr;
     std::cout<<"ACTUAL_CORE_RANGE_FIXED_FINAL mode="<<mode

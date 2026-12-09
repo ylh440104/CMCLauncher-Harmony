@@ -11,10 +11,10 @@
 #include <thread>
 
 using pid_t = int;
-namespace amcl::jvm {
+namespace cmcl::jvm {
 struct RuntimeOnce { enum State { Fresh = 0, Ready = 2 }; };
 }
-namespace amcl::graphics {
+namespace cmcl::graphics {
 /** 只提供 record 实际读取的不可变 profile 视图，不替代计划解析或准入逻辑。 */
 struct GraphicsPlan { std::string profile = "mobileglues"; };
 thread_local GraphicsPlan testPlan;
@@ -23,12 +23,12 @@ const GraphicsPlan* ActiveGraphicsPlan() { return testPlanActive ? &testPlan : n
 }
 /** 桩状态按调用线程隔离，测试关注生产失败快照的 TLS，而非桩本身的并发共享。 */
 thread_local pid_t testPid = 100;
-thread_local int testRuntimeState = amcl::jvm::RuntimeOnce::Fresh;
+thread_local int testRuntimeState = cmcl::jvm::RuntimeOnce::Fresh;
 int jvmRuntimeState() { return testRuntimeState; }
-pid_t amclSnapshotTestPid() { return testPid; }
-#define getpid amclSnapshotTestPid
+pid_t cmclSnapshotTestPid() { return testPid; }
+#define getpid cmclSnapshotTestPid
 
-@AMCL_PRODUCTION_FAILURE_SNAPSHOT@
+@CMCL_PRODUCTION_FAILURE_SNAPSHOT@
 
 #undef getpid
 
@@ -53,13 +53,13 @@ int main() {
     }
     // 走真实 record 对活动 plan/JVM/forceRestart 的读取，而非直接调用纯 Build 函数。
     for (unsigned facts = 0; facts < 8; ++facts) {
-        amcl::graphics::testPlanActive = (facts & 1u) != 0;
-        testRuntimeState = (facts & 2u) ? amcl::jvm::RuntimeOnce::Ready : amcl::jvm::RuntimeOnce::Fresh;
+        cmcl::graphics::testPlanActive = (facts & 1u) != 0;
+        testRuntimeState = (facts & 2u) ? cmcl::jvm::RuntimeOnce::Ready : cmcl::jvm::RuntimeOnce::Fresh;
         recordGraphicsLaunchFailure(-5, "bootstrap", "state-probe", "", (facts & 4u) != 0);
         reportSnapshot("state" + std::to_string(facts), mcGetGraphicsLaunchFailure());
     }
-    amcl::graphics::testPlanActive = false;
-    testRuntimeState = amcl::jvm::RuntimeOnce::Fresh;
+    cmcl::graphics::testPlanActive = false;
+    testRuntimeState = cmcl::jvm::RuntimeOnce::Fresh;
 
     // 相同线程的下一次入口清空后，即使旧错误 rc 相同也必须完全消失。
     recordGraphicsLaunchFailure(-5, "plan", "previous-attempt", "nativegl");

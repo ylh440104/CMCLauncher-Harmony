@@ -44,7 +44,7 @@
 -  struct sigevent sev;
 +#if defined(__OHOS__)
 +  // 旧 SDK 缺声明不等于系统缺能力；公开 timer API 的失败保留真实 errno。
-+  if (amcl_ohos::create_thread_cpu_timer(thread->osthread()->pthread_id(),
++  if (cmcl_ohos::create_thread_cpu_timer(thread->osthread()->pthread_id(),
 +          thread->osthread()->thread_id(), SIG, &timerid) != 0) {
 +    return false;
 +  }
@@ -76,7 +76,7 @@
 +  // 在占用 SIGPROF 和建立 JavaThread 队列之前试建未启动的同类 timer。
 +  // 平台不支持时明确失败，保持原信号所有者不变；不影响其他 JFR 事件。
 +  timer_t probe;
-+  if (amcl_ohos::create_thread_cpu_timer(pthread_self(),
++  if (cmcl_ohos::create_thread_cpu_timer(pthread_self(),
 +          (pid_t)os::current_thread_id(), SIG, &probe) != 0) {
 +    log_warning(jfr)("Thread CPU timer unavailable: %s", os::strerror(os::get_last_error()));
 +    return false;

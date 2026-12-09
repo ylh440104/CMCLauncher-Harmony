@@ -16,7 +16,7 @@ use tokio::net::TcpStream;
 use tracing::{debug, error, warn};
 
 pub struct Client {
-    /// AMCL短查询的私有返回值；None保留上游CLI输出语义，各命令不会互相截获stdout。
+    /// CMCL短查询的私有返回值；None保留上游CLI输出语义，各命令不会互相截获stdout。
     captured_output: Option<crate::output::CapturedOutput>,
     command: HdcCommand,
     params: Vec<String>,

@@ -34,7 +34,7 @@ int main(){
    std::string prefix;input>>prefix;ok=ohos_cancel_touch_menu_mouse(prefix.c_str());
   }else if(command=="source-reset"){
    // 现役releaseSourceHeld NAPI实际调用的生产函数；该释放原语不修改publication/context。
-   ohos_release_input_source_held(AMCL_INPUT_SOURCE_TOUCH_CONTROLS);ok=true;
+   ohos_release_input_source_held(CMCL_INPUT_SOURCE_TOUCH_CONTROLS);ok=true;
   }else if(command=="new-context"){
    // 真实TouchPublicationState重新发布/确认，用来检验身份变更后重新登记的正对照。
    ++context.session;++testTouchDomain;operation="context-"+std::to_string(++operations);

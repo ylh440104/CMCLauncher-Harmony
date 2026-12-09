@@ -1,4 +1,4 @@
-From: AMCL <LZZLHY>
+From: CMCL <LZZLHY>
 Date: 2026-06-24
 Subject: [PATCH] inline_sw_helper: GALLIUM_ZINK 时 include zink_public.h
 

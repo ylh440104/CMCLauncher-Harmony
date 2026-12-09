@@ -6,7 +6,7 @@ index 5cf7e4466..fc449971a 100644
  #include "dwarf2.h"
  #include "EHHeaderParser.hpp"
  #include "Registers.hpp"
-+#include "amcl_unwind_image.h"
++#include "cmcl_unwind_image.h"
  
  #ifndef _LIBUNWIND_USE_DLADDR
    #if !(defined(_LIBUNWIND_IS_BAREMETAL) || defined(_WIN32) || defined(_AIX))
@@ -23,7 +23,7 @@ index 5cf7e4466..fc449971a 100644
  namespace libunwind {
  
 +// 只读、无分配查询；映像描述符由登记方校验并保证其内存活过合法展开调用。
-+_LIBUNWIND_HIDDEN bool findRegisteredImage(uintptr_t pc, amcl_unwind_image_v1 &image);
++_LIBUNWIND_HIDDEN bool findRegisteredImage(uintptr_t pc, cmcl_unwind_image_v1 &image);
 +
  /// Used by findUnwindSections() to return info about needed sections.
  struct UnwindInfoSections {
@@ -33,7 +33,7 @@ index 5cf7e4466..fc449971a 100644
  inline bool LocalAddressSpace::findUnwindSections(pint_t targetAddr,
                                                    UnwindInfoSections &info) {
 +#if defined(_LIBUNWIND_USE_DL_ITERATE_PHDR) && defined(_LIBUNWIND_SUPPORT_DWARF_INDEX)
-+  amcl_unwind_image_v1 image;
++  cmcl_unwind_image_v1 image;
 +  if (findRegisteredImage(targetAddr, image)) {
 +    info.dso_base = image.image_base;
 +    info.text_segment_length = image.image_size;
@@ -127,8 +127,8 @@ index e0e98c04a..0f5166196 100644
  
  /// IPI: for __register_frame()
 -void __unw_add_dynamic_fde(unw_word_t fde) {
-+// AMCL 映像桥与本文件使用同一个真实 unwinder，不为每条 FDE 新建运行时。
-+#include "amcl_unwind_images.hpp"
++// CMCL 映像桥与本文件使用同一个真实 unwinder，不为每条 FDE 新建运行时。
++#include "cmcl_unwind_images.hpp"
 +
 +// 这四个 SPI 在所选 SDK provider 已公开；重建时显式保持其导出，避免默认可见性变化。
 +_LIBUNWIND_EXPORT void __unw_add_dynamic_fde(unw_word_t fde) {

@@ -36,15 +36,15 @@ LIBGLFW {
 
         # The neutral getter is the only symbol consumers may resolve by name.
         # The descriptor helper implementation stays local; its single table
-        # pointer crosses namespaces through AMCL_INPUT_HOST_DESCRIPTOR.
-        amclInputGetHostApiV1;
-        amclDesktopHostResolve;
+        # pointer crosses namespaces through CMCL_INPUT_HOST_DESCRIPTOR.
+        cmclInputGetHostApiV1;
+        cmclDesktopHostResolve;
 
         # L2 在已加载的 GLFW handle 上查询此 C getter，并核对它与 glfwCreateWindow
         # 来自同一映像。visibility(default) 和 --undefined 只保留代码，不能越过
         # 本脚本的 local:*；必须精确导出 getter，不能以字符串在库中存在代证可达。
         # 所有产品沿既有身份与 mask 返回常量；导出本身不启用诊断或放宽 provider。
-        amclDiagnosticBuildIdentity;
+        cmclDiagnosticBuildIdentity;
 
         # Non-GLFW backends (LWJGL2 / SDL3) pull already-backend-encoded typed
         # events through these. Their addresses travel by environment variable,
@@ -52,15 +52,15 @@ LIBGLFW {
         # (see backend_input_bridge.h). Exporting them anyway is for
         # verifiability: a hidden symbol cannot be found in the artifact, and
         # "the artifact can prove this channel is in it" is exactly what the
-        # AMCL_GATE0_EVIDENCE_IDS episode cost us.
+        # CMCL_GATE0_EVIDENCE_IDS episode cost us.
         #
         # ⚠️ A visibility attribute alone is NOT enough here -- this version
         # script is the export whitelist, and anything missing from it stays
         # local no matter what the source says. That is how the first attempt
         # at these three symbols silently produced `t` instead of `T`.
-        amclBackendInputNext;
-        amclBackendInputSetActive;
-        amclBackendInputPublishAddress;
+        cmclBackendInputNext;
+        cmclBackendInputSetActive;
+        cmclBackendInputPublishAddress;
 
         inputBridge_*;
         pojavStartPumping;

@@ -4,7 +4,7 @@
              return;
          PosixFileAttributes attrs = getPosixAttributes(zfpath);
          Path tmpFile = createTempFileInSameDirectoryAs(zfpath);
-+        // AMCL：只在原ZIP有POSIX权限时记录临时对象身份；无该视图保持原路径。
++        // CMCL：只在原ZIP有POSIX权限时记录临时对象身份；无该视图保持原路径。
 +        final Object tmpFileKey = attrs == null ? null : readZipTemporaryKey(tmpFile);
          try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(tmpFile, WRITE)))
          {
@@ -13,7 +13,7 @@
              end.cenlen = written - end.cenoff;
              end.write(os, written);
          }
-+        // AMCL：权限复制仍可能失败，必须先完成再删除/挪走原ZIP。
++        // CMCL：权限复制仍可能失败，必须先完成再删除/挪走原ZIP。
 +        // 同值普通权限是冗余元数据请求；真正变化保持原API和原异常。
 +        try {
 +            if (attrs != null && !hasSameZipPermissions(tmpFile, tmpFileKey, attrs.permissions())) {
@@ -45,12 +45,12 @@
 +    }
 +
 +    /**
-+     * AMCL: zipfs owns this newly created temporary file. Skip only the exact
++     * CMCL: zipfs owns this newly created temporary file. Skip only the exact
 +     * already-satisfied metadata copy; never turn a failed permission change
 +     * into success. The full Unix mode includes special bits omitted by the
 +     * nine PosixFilePermission values. Unknown views still use the original API.
 +     *
-+     * AMCL中文契约：仅优化本zipfs自有临时对象的无变化权限复制；完整07777必须相同，
++     * CMCL中文契约：仅优化本zipfs自有临时对象的无变化权限复制；完整07777必须相同，
 +     * 不能忽略setuid/setgid/sticky。对象身份变化明确失败，不改变全局权限API的语义。
 +     */
 +    private boolean hasSameZipPermissions(Path temporary, Object expectedKey,
@@ -81,7 +81,7 @@
 +        return matchesZipPermissionMode(observed, permissions);
 +    }
 +
-+    /** AMCL：新增属性读取失败也不能跳过原ZIP通道的关闭；保留原失败为主异常。 */
++    /** CMCL：新增属性读取失败也不能跳过原ZIP通道的关闭；保留原失败为主异常。 */
 +    private Object readZipTemporaryKey(Path temporary) throws IOException {
 +        try {
 +            return Files.readAttributes(temporary, BasicFileAttributes.class,
@@ -92,7 +92,7 @@
 +        }
 +    }
 +
-+    /** AMCL：sync异常会跳过上游close中的后续ch.close，提前失败必须显式关闭且不吞主因。 */
++    /** CMCL：sync异常会跳过上游close中的后续ch.close，提前失败必须显式关闭且不吞主因。 */
 +    private void closeSourceAfterPermissionFailure(Throwable failure) {
 +        try {
 +            ch.close();
@@ -103,7 +103,7 @@
 +        }
 +    }
 +
-+    /** AMCL：显式映射九位权限，不依赖enum.ordinal；特殊位必须同请求一样为0。 */
++    /** CMCL：显式映射九位权限，不依赖enum.ordinal；特殊位必须同请求一样为0。 */
 +    private static boolean matchesZipPermissionMode(int observed,
 +                                                    Set<PosixFilePermission> permissions) {
 +        int requested = 0;

@@ -1,6 +1,6 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -503,6 +503,9 @@
      Uint64 pump_order_limit;
      int pump_budget;
@@ -12,14 +12,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
  
  // Give up looking for the host after this many pumps. The bridge normally
 @@ -840,6 +843,55 @@
- #define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
- #define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:3:"
+ #define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
+ #define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:3:"
  // 新宿主通过 NativeWindow broker 尾部发布前台资格，不再读可变环境快照。
-+/* 旧AMCLSDLV/ORDER前缀不变；新增能力整体协商，存在但损坏必须拒绝，不能猜符号地址。 */
++/* 旧CMCLSDLV/ORDER前缀不变；新增能力整体协商，存在但损坏必须拒绝，不能猜符号地址。 */
 +static bool OPENHARMONY_ResolveTouchBridge(OPENHARMONY_HostBridge *bridge)
 +{
-+    const char *desc = SDL_getenv_unsafe("AMCL_SDL_TOUCH_BRIDGE");
-+    const char *prefix = "AMCLSDLTOUCH:1:";
++    const char *desc = SDL_getenv_unsafe("CMCL_SDL_TOUCH_BRIDGE");
++    const char *prefix = "CMCLSDLTOUCH:1:";
 +    if (!desc) return true; /* 只有明确缺少尾协议时沿用旧宿主行为。 */
 +    if (SDL_strncmp(desc, prefix, SDL_strlen(prefix)) != 0) return false;
 +    const char *cursor = desc + SDL_strlen(prefix);
@@ -42,13 +42,13 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +/* 只发布已被窗口owner采纳的事实：SDL逻辑窗口ID与Native发布代次不是NativeWindow指针。
 + * neutral入口不执行游戏回调；重复当前身份幂等，同窗geometry变更也会退休旧菜单事务。
 + */
-+static void OPENHARMONY_AMCL_PublishTouchInputTarget(OPENHARMONY_HostBridge *bridge,
++static void OPENHARMONY_CMCL_PublishTouchInputTarget(OPENHARMONY_HostBridge *bridge,
 +                                                    SDL_Window *window)
 +{
 +    if (!bridge || !bridge->SetInputTarget) return;
 +    if (window && window->internal &&
 +        window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
-+        !window->internal->native_xcomponent && window->internal->amcl_generation) {
++        !window->internal->native_xcomponent && window->internal->cmcl_generation) {
 +        /* WSI创建入口实际使用nativeWindow高位身份域，SDL_WindowID与它不能相互替代。
 +         * 此公式与neutral Vulkan createOhosSurface一致，只使用本窗口已取得的真实NativeWindow。 */
 +        const bool vulkan = (window->flags & SDL_WINDOW_VULKAN) != 0;
@@ -58,7 +58,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +            bridge->SetInputTarget(0, 0, 0);
 +            return;
 +        }
-+        bridge->SetInputTarget((Uint64)window->id, window->internal->amcl_generation, wsi_identity);
++        bridge->SetInputTarget((Uint64)window->id, window->internal->cmcl_generation, wsi_identity);
 +    } else {
 +        bridge->SetInputTarget(0, 0, 0);
 +    }
@@ -66,7 +66,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +
  static bool OPENHARMONY_ResolveOrderBridge(OPENHARMONY_HostBridge *bridge)
  {
-     const char *desc = SDL_getenv_unsafe("AMCL_INPUT_ORDER_BRIDGE");
+     const char *desc = SDL_getenv_unsafe("CMCL_INPUT_ORDER_BRIDGE");
 @@ -905,7 +957,7 @@
      }
  
@@ -86,7 +86,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 + */
 +static bool OPENHARMONY_ValidateTouchFallback(OPENHARMONY_HostBridge *bridge)
 +{
-+    if (!SDL_getenv_unsafe("AMCL_SDL_TOUCH_BRIDGE")) {
++    if (!SDL_getenv_unsafe("CMCL_SDL_TOUCH_BRIDGE")) {
 +        bridge->SetInputTarget = NULL;
 +        bridge->NotifyFramePresentedForTarget = NULL;
 +        return true;
@@ -95,7 +95,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    SDL_zero(candidate);
 +    if (!OPENHARMONY_ResolveTouchBridge(&candidate) ||
 +        !OPENHARMONY_ResolveOrderBridge(&candidate) ||
-+        SDL_getenv_unsafe(AMCL_SDL_BRIDGE_ENV)) return false;
++        SDL_getenv_unsafe(CMCL_SDL_BRIDGE_ENV)) return false;
 +    bridge->SetInputTarget = candidate.SetInputTarget;
 +    bridge->NotifyFramePresentedForTarget = candidate.NotifyFramePresentedForTarget;
 +    bridge->InteractionFence = candidate.InteractionFence;
@@ -111,23 +111,23 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      OPENHARMONY_ResetHostBridgeForPid();
 @@ -1114,6 +1192,13 @@
          SDL_MemoryBarrierRelease();
-         SDL_SetAtomicInt(&host_bridge_state, AMCL_BRIDGE_READY);
+         SDL_SetAtomicInt(&host_bridge_state, CMCL_BRIDGE_READY);
          return bridge;
 +    }
 +
 +    /* 新协议存在但损坏必须在真正调用者拒绝；不能只让parser返回false又走dlsym绕过。 */
 +    if (!OPENHARMONY_ValidateTouchFallback(bridge)) {
 +        SDL_LogError(SDL_LOG_CATEGORY_INPUT, "openharmony: malformed touch input descriptor; symbol fallback refused");
-+        SDL_SetAtomicInt(&host_bridge_state, AMCL_BRIDGE_ABSENT);
++        SDL_SetAtomicInt(&host_bridge_state, CMCL_BRIDGE_ABSENT);
 +        return NULL;
      }
  
      // Fallbacks, kept for hosts that put their symbols in the global scope.
 @@ -2210,6 +2295,7 @@
-         typed_set_active(AMCL_BACKEND_ID_SDL3, 1);
+         typed_set_active(CMCL_BACKEND_ID_SDL3, 1);
          bridge->typed_activated = true;
      }
-+    OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
++    OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
      bool typed_relative_owner = OPENHARMONY_GetTypedNext(bridge) != NULL;
      if (bridge->InteractionFence) {
          OPENHARMONY_PumpOrderedEvents(bridge, presented_id);
@@ -143,8 +143,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +        presented->internal->role == OPENHARMONY_WINDOW_PRESENTED &&
 +        (!current_window || current_window == presented)) {
 +        /* 成功present的真实逻辑窗口与已采纳代次；辅助窗口和失败swap不推进触控屏障。 */
-+        OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
-+        bridge->NotifyFramePresentedForTarget((Uint64)presented->id, presented->internal->amcl_generation);
++        OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
++        bridge->NotifyFramePresentedForTarget((Uint64)presented->id, presented->internal->cmcl_generation);
 +    } else if (bridge && !bridge->NotifyFramePresentedForTarget && bridge->NotifyFramePresented) {
 +        /* 明确旧宿主兼容路径，不能用匿名present替新协议的精确目标解锁。 */
          bridge->NotifyFramePresented();
@@ -154,7 +154,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              bridge->SetActive(1);
              bridge->legacy_activated = true;
          }
-+        OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
++        OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
          OPENHARMONY_TypedSetActiveFn typed_set_active =
              OPENHARMONY_GetTypedSetActive(bridge);
          if (typed_set_active && !bridge->typed_activated) {
@@ -162,19 +162,19 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
          }
          bridge->typed_activated = false;
      }
-+    OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, NULL);
++    OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, NULL);
      if (bridge && bridge->legacy_activated && bridge->SetActive) {
          bridge->SetActive(0);
          bridge->legacy_activated = false;
 @@ -2408,6 +2502,11 @@
      }
      if (should_be_active != host_presented_active) {
-         OPENHARMONY_AMCL_SetPresentedActive(should_be_active);
+         OPENHARMONY_CMCL_SetPresentedActive(should_be_active);
 +    }
 +    if (should_be_active && host_presented_active) {
 +        /* SetPresentedActive仅在布尔边沿执行；同窗geometry采纳仍须发布新的输入目标代次。 */
 +        window = OPENHARMONY_Window;
-+        OPENHARMONY_AMCL_PublishTouchInputTarget(OPENHARMONY_GetHostBridge(), window);
++        OPENHARMONY_CMCL_PublishTouchInputTarget(OPENHARMONY_GetHostBridge(), window);
      }
      if (window && window->internal &&
          window->internal->role == OPENHARMONY_WINDOW_PRESENTED &&

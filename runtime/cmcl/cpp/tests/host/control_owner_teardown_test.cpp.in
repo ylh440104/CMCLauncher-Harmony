@@ -8,7 +8,7 @@
 static bool registryDestroyed=false;
 @OWNER_SOURCE@
 #include "input/adapters/glfw_source_plane_aggregate.h"
-static amcl::input::GlfwSourcePlaneAggregate facade;
+static cmcl::input::GlfwSourcePlaneAggregate facade;
 /** watcher在facade之后构造、之前析构，只读实际registry析构事实，不替代真正facade close。 */
 struct ExitWitness {~ExitWitness(){
     std::fprintf(stderr,"CONTROL OWNER TEARDOWN registryDestroyed=%d before real global facade close\n",registryDestroyed?1:0);
@@ -21,7 +21,7 @@ int main(){
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     _set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
 #endif
-    facade.BindTarget(42);AmclControlSnapshotV1 facts{};
+    facade.BindTarget(42);CmclControlSnapshotV1 facts{};
     if(!facade.Snapshot(facts)||!facts.consumer)return 1;
     std::puts("CONTROL OWNER TEARDOWN main returned normally; real facade destructor remains registered");
 }

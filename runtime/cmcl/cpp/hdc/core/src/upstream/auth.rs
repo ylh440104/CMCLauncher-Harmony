@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const RSA_KEY_BITS: usize = 3072;
 static IDENTITY_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// 应用内身份目录显式注入，不修改整个AMCL/JVM共享的HOME；同进程不能切换到其他目录。
+/// 应用内身份目录显式注入，不修改整个CMCL/JVM共享的HOME；同进程不能切换到其他目录。
 pub fn set_identity_root(root: String) -> io::Result<()> {
     let path = PathBuf::from(root);
     if !path.is_absolute() { return Err(Error::new(ErrorKind::InvalidInput, "identity root must be absolute")); }

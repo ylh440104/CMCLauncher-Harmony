@@ -30,10 +30,10 @@ async fn read(stream: &mut TcpStream, bytes: &mut [u8; 32]) -> std::io::Result<(
 pub async fn send(stream: &mut TcpStream) -> std::io::Result<()> {
     let token = TOKEN.get().ok_or_else(|| Error::new(ErrorKind::PermissionDenied, "host not initialized"))?;
     let mut challenge = [0u8; 32]; read(stream, &mut challenge).await?;
-    let response = proof(token, b"AMCL-HDC-CLIENT", &challenge).finalize().into_bytes();
+    let response = proof(token, b"CMCL-HDC-CLIENT", &challenge).finalize().into_bytes();
     stream.write_all(&response).await?;
     let mut server_proof = [0u8; 32]; read(stream, &mut server_proof).await?;
-    proof(token, b"AMCL-HDC-SERVER", &challenge).verify_slice(&server_proof)
+    proof(token, b"CMCL-HDC-SERVER", &challenge).verify_slice(&server_proof)
         .map_err(|_| Error::new(ErrorKind::PermissionDenied, "private server admission denied"))
 }
 
@@ -43,8 +43,8 @@ pub async fn accept(stream: &mut TcpStream) -> std::io::Result<()> {
     let mut challenge = [0u8; 32]; rand::rngs::OsRng.fill_bytes(&mut challenge);
     stream.write_all(&challenge).await?;
     let mut supplied = [0u8; 32]; read(stream, &mut supplied).await?;
-    proof(token, b"AMCL-HDC-CLIENT", &challenge).verify_slice(&supplied)
+    proof(token, b"CMCL-HDC-CLIENT", &challenge).verify_slice(&supplied)
         .map_err(|_| Error::new(ErrorKind::PermissionDenied, "private client admission denied"))?;
-    let response = proof(token, b"AMCL-HDC-SERVER", &challenge).finalize().into_bytes();
+    let response = proof(token, b"CMCL-HDC-SERVER", &challenge).finalize().into_bytes();
     stream.write_all(&response).await
 }

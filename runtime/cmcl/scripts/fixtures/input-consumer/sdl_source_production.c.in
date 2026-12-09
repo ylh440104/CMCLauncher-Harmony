@@ -2,9 +2,9 @@
  * 平台窗口发现使用原fullSDK fixture边缘，五整数/typed读取均实际生产，不有测试队列。
  * Source accepted、SDK cache/ADD、实际Poll分别验，不宣称真实游戏/设备。 */
 @PRELUDE@
-static const AmclSourceControlPortV1 *source;
+static const CmclSourceControlPortV1 *source;
 static Uint64 sourceProducer;
-static const AmclInputHostApiV1 *core;
+static const CmclInputHostApiV1 *core;
 static SDL_Event resultEvents[128];static int resultCount;
 static void pumpSource(void) {
   OPENHARMONY_PumpOrderedEvents(&bridge,activeWindow->id);
@@ -25,30 +25,30 @@ static void checkChord(int eventType,bool heldState) {
     CHECK(seen==1);
   }
 }
-static AmclSourceResultV1 command(AmclSourceRequestV1 request) {
-  request.size=sizeof(request);AmclSourceResultV1 result;SDL_zero(result);
+static CmclSourceResultV1 command(CmclSourceRequestV1 request) {
+  request.size=sizeof(request);CmclSourceResultV1 result;SDL_zero(result);
   (void)source->transact(sourceProducer,&request,&result);return result;
 }
 static Uint64 held(Uint32 origin,const char* name,const int* codes,Uint32 count) {
-  AmclSourceRequestV1 request;SDL_zero(request);request.operation=AMCL_SOURCE_ACQUIRE;request.source=origin;
+  CmclSourceRequestV1 request;SDL_zero(request);request.operation=CMCL_SOURCE_ACQUIRE;request.source=origin;
   request.count=count;SDL_strlcpy(request.control,name,sizeof(request.control));
   for(Uint32 i=0;i<count;i++){request.outputs[i].kind=codes[i]<0?1u:0u;request.outputs[i].code=codes[i]<0?-codes[i]-1:codes[i];}
-  AmclSourceResultV1 result=command(request);CHECK(result.accepted&&result.owner);return result.owner;
+  CmclSourceResultV1 result=command(request);CHECK(result.accepted&&result.owner);return result.owner;
 }
-static AmclSourceResultV1 release(Uint64 owner) {AmclSourceRequestV1 r;SDL_zero(r);r.operation=AMCL_SOURCE_RELEASE;r.owner=owner;return command(r);}
+static CmclSourceResultV1 release(Uint64 owner) {CmclSourceRequestV1 r;SDL_zero(r);r.operation=CMCL_SOURCE_RELEASE;r.owner=owner;return command(r);}
 /** fixture只提交真实Core生命周期，不能给SDK的cache/ADD/Poll造ready或成对事件。 */
-static void stampOwnedText(AmclInputEvent* event) {
-  AmclInputSnapshotV1 snapshot;SDL_zero(snapshot);snapshot.abiVersion=1;snapshot.structSize=sizeof(snapshot);
-  CHECK(core->getSnapshot(&snapshot)==AMCL_INPUT_OK);
+static void stampOwnedText(CmclInputEvent* event) {
+  CmclInputSnapshotV1 snapshot;SDL_zero(snapshot);snapshot.abiVersion=1;snapshot.structSize=sizeof(snapshot);
+  CHECK(core->getSnapshot(&snapshot)==CMCL_INPUT_OK);
   event->header.sessionEpoch=snapshot.sessionEpoch;event->header.focusEpoch=snapshot.focusEpoch;
   event->header.surfaceEpoch=snapshot.surfaceEpoch;
 }
 static void ownedTextSessionAt(Uint64 session,Uint32 change) {
-  AmclInputEvent event;SDL_zero(event);event.header.abiVersion=1;event.header.structSize=sizeof(event);
-  event.header.eventType=AMCL_INPUT_EVENT_TEXT_SESSION_CHANGED;event.header.source=AMCL_INPUT_SOURCE_IME;
+  CmclInputEvent event;SDL_zero(event);event.header.abiVersion=1;event.header.structSize=sizeof(event);
+  event.header.eventType=CMCL_INPUT_EVENT_TEXT_SESSION_CHANGED;event.header.source=CMCL_INPUT_SOURCE_IME;
   stampOwnedText(&event);event.payload.textSession.textSessionId=session;event.payload.textSession.change=change;
-  event.payload.textSession.reason=AMCL_INPUT_TEXT_SESSION_REASON_EXPLICIT;
-  CHECK(core->submitEvent(&event)==AMCL_INPUT_OK);
+  event.payload.textSession.reason=CMCL_INPUT_TEXT_SESSION_REASON_EXPLICIT;
+  CHECK(core->submitEvent(&event)==CMCL_INPUT_OK);
 }
 static void ownedTextSession(Uint32 change){ownedTextSessionAt(700,change);}
 static void checkOwnedLatePair(void){
@@ -58,40 +58,40 @@ static void checkOwnedLatePair(void){
   CHECK(down==1&&up==1&&!SDL_GetKeyboardState(NULL)[SDL_SCANCODE_BACKSPACE]);
 }
 static void ownedCommit(Uint64 session,const char* value) {
-  AmclInputEvent event;SDL_zero(event);event.header.abiVersion=1;event.header.structSize=sizeof(event);
-  event.header.eventType=AMCL_INPUT_EVENT_TEXT_COMMIT;event.header.source=AMCL_INPUT_SOURCE_IME;
+  CmclInputEvent event;SDL_zero(event);event.header.abiVersion=1;event.header.structSize=sizeof(event);
+  event.header.eventType=CMCL_INPUT_EVENT_TEXT_COMMIT;event.header.source=CMCL_INPUT_SOURCE_IME;
   stampOwnedText(&event);event.payload.textCommit.textSessionId=session;
-  CHECK(core->submitTextPacket(&event,(const uint8_t*)value,1)==AMCL_INPUT_OK);
+  CHECK(core->submitTextPacket(&event,(const uint8_t*)value,1)==CMCL_INPUT_OK);
 }
 static void typedKey(int action) {
-  AmclInputEvent event;SDL_zero(event);event.header.abiVersion=1;event.header.structSize=sizeof(event);
-  event.header.eventType=AMCL_INPUT_EVENT_PHYSICAL_KEY;event.header.source=AMCL_INPUT_SOURCE_KEYBOARD;
+  CmclInputEvent event;SDL_zero(event);event.header.abiVersion=1;event.header.structSize=sizeof(event);
+  event.header.eventType=CMCL_INPUT_EVENT_PHYSICAL_KEY;event.header.source=CMCL_INPUT_SOURCE_KEYBOARD;
   event.header.deviceId=7001;event.payload.physicalKey.physicalKey=2017;event.payload.physicalKey.hardwareScanCode=30;
-  event.payload.physicalKey.action=action;CHECK(core->submitEvent(&event)==AMCL_INPUT_OK);
+  event.payload.physicalKey.action=action;CHECK(core->submitEvent(&event)==CMCL_INPUT_OK);
 }
 int main(void) {
-  core=amclInputGetHostApiV1();CHECK(amclInputHostDescriptorPublishV1(core)==0);
-  amclControlDeliveryPublishV1();amclLookExecutionPublishV1();amclSourceControlPublishV1();CHECK(amclSourceControlPrepareV1()==1);
-  CHECK(amclSourceControlResolveV1(&source)==0);CHECK(source->preparedProducer(AMCL_SOURCE_ENTRY,&sourceProducer)==0&&sourceProducer);
+  core=cmclInputGetHostApiV1();CHECK(cmclInputHostDescriptorPublishV1(core)==0);
+  cmclControlDeliveryPublishV1();cmclLookExecutionPublishV1();cmclSourceControlPublishV1();CHECK(cmclSourceControlPrepareV1()==1);
+  CHECK(cmclSourceControlResolveV1(&source)==0);CHECK(source->preparedProducer(CMCL_SOURCE_ENTRY,&sourceProducer)==0&&sourceProducer);
   Uint64 epoch=0;CHECK(core->beginSession(&epoch)==0&&core->publishFocus(1)==0);
-  AmclInputSurfacePayload surface;SDL_zero(surface);surface.active=1;surface.widthPx=640;surface.heightPx=480;surface.density=1;
-  surface.validFields=AMCL_INPUT_SURFACE_FIELD_ALL;surface.publicationGeneration=1;CHECK(core->publishSurface(&surface)==0);
+  CmclInputSurfacePayload surface;SDL_zero(surface);surface.active=1;surface.widthPx=640;surface.heightPx=480;surface.density=1;
+  surface.validFields=CMCL_INPUT_SURFACE_FIELD_ALL;surface.publicationGeneration=1;CHECK(core->publishSurface(&surface)==0);
   SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy");CHECK(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS));
   activeWindow=SDL_CreateWindow("Source SDK",640,480,SDL_WINDOW_HIDDEN);CHECK(activeWindow);initialWindowId=activeWindow->id;
-  AmclInputEvent context;SDL_zero(context);context.header.abiVersion=1;context.header.structSize=sizeof(context);
-  context.header.eventType=AMCL_INPUT_EVENT_SURFACE_CONTEXT_CHANGED;context.header.source=AMCL_INPUT_SOURCE_SYNTHETIC;
+  CmclInputEvent context;SDL_zero(context);context.header.abiVersion=1;context.header.structSize=sizeof(context);
+  context.header.eventType=CMCL_INPUT_EVENT_SURFACE_CONTEXT_CHANGED;context.header.source=CMCL_INPUT_SOURCE_SYNTHETIC;
   context.payload.surfaceContext.generation=1;context.payload.surfaceContext.windowId=activeWindow->id;context.payload.surfaceContext.displayId=1;
   context.payload.surfaceContext.widthPx=640;context.payload.surfaceContext.heightPx=480;context.payload.surfaceContext.density=1;
-  context.payload.surfaceContext.validFields=AMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
-    AMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|AMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|AMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
+  context.payload.surfaceContext.validFields=CMCL_INPUT_SURFACE_CONTEXT_FIELD_WINDOW|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DISPLAY|
+    CMCL_INPUT_SURFACE_CONTEXT_FIELD_RECT|CMCL_INPUT_SURFACE_CONTEXT_FIELD_DENSITY|CMCL_INPUT_SURFACE_CONTEXT_FIELD_TRANSFORM;
   CHECK(core->submitEvent(&context)==0);CHECK(sourceSdkBind()==1);sourceSdkActivate();
-  CHECK(amclControlDeliveryBindSessionV1(1)==0);host_look_port=amclLookExecutionGetPortV1();CHECK(host_look_port->bindSession(1)==0);
+  CHECK(cmclControlDeliveryBindSessionV1(1)==0);host_look_port=cmclLookExecutionGetPortV1();CHECK(host_look_port->bindSession(1)==0);
   SDL_SetKeyboardFocus(activeWindow);SDL_SetMouseFocus(activeWindow);grabbing=false;CHECK(OPENHARMONY_ControlReady(activeWindow->id));
-  amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,1);pumpSource();
+  cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,1);pumpSource();
   /* 实际SDK Init/keyboard sink与真实Core Ready先成立，private Source能力不替代它。 */
-  CHECK(SDL_StartTextInput(activeWindow));ownedTextSession(AMCL_INPUT_TEXT_SESSION_STARTED);pumpSource();
-  AmclInputTextCoreResourceV1 textResource;SDL_zero(textResource);CHECK(amclInputOwnerReadTextResourceV1(&textResource)==1);
-  AmclSourceResultV1 textTap;SDL_zero(textTap);
+  CHECK(SDL_StartTextInput(activeWindow));ownedTextSession(CMCL_INPUT_TEXT_SESSION_STARTED);pumpSource();
+  CmclInputTextCoreResourceV1 textResource;SDL_zero(textResource);CHECK(cmclInputOwnerReadTextResourceV1(&textResource)==1);
+  CmclSourceResultV1 textTap;SDL_zero(textTap);
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);
   CHECK(textTap.accepted&&textTap.transportAccepted&&textTap.finalEdges==2);
   int ownedDown=0,ownedUp=0;
@@ -105,12 +105,12 @@ int main(void) {
   /* 原tap整批先接受，后续old commit/END/new START/commit在actual shared order中排队。
    * observer只读实际SDK ADD/Poll结果，不以producer文本current改写已接受命令。 */
   SDL_zero(textTap);source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(textTap.accepted);
-  ownedCommit(700,"o");ownedTextSession(AMCL_INPUT_TEXT_SESSION_ENDED);
-  AmclInputEvent newStart;SDL_zero(newStart);newStart.header.abiVersion=1;newStart.header.structSize=sizeof(newStart);
-  newStart.header.eventType=AMCL_INPUT_EVENT_TEXT_SESSION_CHANGED;newStart.header.source=AMCL_INPUT_SOURCE_IME;
-  stampOwnedText(&newStart);newStart.payload.textSession.textSessionId=701;newStart.payload.textSession.change=AMCL_INPUT_TEXT_SESSION_STARTED;
-  newStart.payload.textSession.reason=AMCL_INPUT_TEXT_SESSION_REASON_EXPLICIT;
-  CHECK(core->submitEvent(&newStart)==AMCL_INPUT_OK);ownedCommit(701,"n");
+  ownedCommit(700,"o");ownedTextSession(CMCL_INPUT_TEXT_SESSION_ENDED);
+  CmclInputEvent newStart;SDL_zero(newStart);newStart.header.abiVersion=1;newStart.header.structSize=sizeof(newStart);
+  newStart.header.eventType=CMCL_INPUT_EVENT_TEXT_SESSION_CHANGED;newStart.header.source=CMCL_INPUT_SOURCE_IME;
+  stampOwnedText(&newStart);newStart.payload.textSession.textSessionId=701;newStart.payload.textSession.change=CMCL_INPUT_TEXT_SESSION_STARTED;
+  newStart.payload.textSession.reason=CMCL_INPUT_TEXT_SESSION_REASON_EXPLICIT;
+  CHECK(core->submitEvent(&newStart)==CMCL_INPUT_OK);ownedCommit(701,"n");
   int boundary[8]={0},boundaryCount=0;ownedDown=0;ownedUp=0;for(int frame=0;frame<4;++frame){pumpSource();
     for(int i=0;i<resultCount;++i){const SDL_Event* event=&resultEvents[i];
       if((event->type==SDL_EVENT_KEY_DOWN||event->type==SDL_EVENT_KEY_UP)&&event->key.scancode==SDL_SCANCODE_BACKSPACE){
@@ -127,12 +127,12 @@ int main(void) {
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(!textTap.accepted);
   pumpSource();CHECK(!SDL_GetKeyboardState(NULL)[SDL_SCANCODE_BACKSPACE]);
   puts("PASS SDL owned atomic BACK actual ADD/Poll pair and original text retirement");
-  ownedTextSessionAt(701,AMCL_INPUT_TEXT_SESSION_ENDED);
-  ownedTextSession(AMCL_INPUT_TEXT_SESSION_STARTED);CHECK(amclInputOwnerReadTextResourceV1(&textResource)==1);
+  ownedTextSessionAt(701,CMCL_INPUT_TEXT_SESSION_ENDED);
+  ownedTextSession(CMCL_INPUT_TEXT_SESSION_STARTED);CHECK(cmclInputOwnerReadTextResourceV1(&textResource)==1);
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(textTap.accepted);
-  ownedTextSession(AMCL_INPUT_TEXT_SESSION_ABORTED);checkOwnedLatePair();
+  ownedTextSession(CMCL_INPUT_TEXT_SESSION_ABORTED);checkOwnedLatePair();
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(!textTap.accepted);
-  ownedTextSession(AMCL_INPUT_TEXT_SESSION_STARTED);CHECK(amclInputOwnerReadTextResourceV1(&textResource)==1);
+  ownedTextSession(CMCL_INPUT_TEXT_SESSION_STARTED);CHECK(cmclInputOwnerReadTextResourceV1(&textResource)==1);
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(textTap.accepted);
   CHECK(core->publishFocus(0)==0);checkOwnedLatePair();
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(!textTap.accepted);
@@ -141,10 +141,10 @@ int main(void) {
   const int a[]={65};Uint64 touch=held(1,"touch-A",a,1);pumpSource();CHECK(keyA());
   Uint64 gamepad=held(2,"gamepad-A",a,1);sourceSdkKey(65,1);pumpSource();CHECK(keyA());
   sourceSdkKey(65,0);pumpSource();CHECK(keyA());
-  CHECK(core->publishDeviceChange(7001,AMCL_INPUT_DEVICE_ADDED,AMCL_INPUT_DEVICE_CAP_KEYBOARD)==0);
-  typedKey(AMCL_INPUT_ACTION_DOWN);pumpSource();CHECK(keyA());
+  CHECK(core->publishDeviceChange(7001,CMCL_INPUT_DEVICE_ADDED,CMCL_INPUT_DEVICE_CAP_KEYBOARD)==0);
+  typedKey(CMCL_INPUT_ACTION_DOWN);pumpSource();CHECK(keyA());
   CHECK(release(touch).accepted);pumpSource();CHECK(keyA());
-  CHECK(release(gamepad).accepted);pumpSource();CHECK(keyA());typedKey(AMCL_INPUT_ACTION_UP);pumpSource();CHECK(!keyA());
+  CHECK(release(gamepad).accepted);pumpSource();CHECK(keyA());typedKey(CMCL_INPUT_ACTION_UP);pumpSource();CHECK(!keyA());
   sourceSdkKey(65,0);sourceSdkKey(65,2);pumpSource();CHECK(!keyA());
   puts("PASS actual Source/JNI/ring/backend/Core + full SDK typed/touch/gamepad/compat cohold and original UP");
   const int left[]={-1};Uint64 click=held(1,"touch-left",left,1);sourceSdkButton(0,1);pumpSource();
@@ -173,7 +173,7 @@ int main(void) {
   CHECK(sourceSdkLook(10,0));chordOwner=held(1,"six-with-prefix",chord,6);pumpSource();
   printf("SOURCE SDK prefix trace count=%d",resultCount);for(int i=0;i<resultCount;i++)printf(" type=%u dx=%g",resultEvents[i].type,
     resultEvents[i].type==SDL_EVENT_MOUSE_MOTION?resultEvents[i].motion.xrel:0.0);puts("");
-  AmclLookSnapshotV1 lookFacts;SDL_zero(lookFacts);lookFacts.size=sizeof(lookFacts);
+  CmclLookSnapshotV1 lookFacts;SDL_zero(lookFacts);lookFacts.size=sizeof(lookFacts);
   CHECK(host_look_port->snapshot(host_control_consumer,&lookFacts)==0);
   printf("LOOK SDK facts accepted=%llu cache=%llu queued=%llu stale=%llu discard=%llu x=%g\n",
     (unsigned long long)lookFacts.accepted,(unsigned long long)lookFacts.cacheReady,(unsigned long long)lookFacts.queueAccepted,
@@ -185,27 +185,27 @@ int main(void) {
   puts("PASS actual Source six-edge look fence through SDK cache/ADD/Poll before following motion");
   // 小8槽真实ring先占2，再六码+prefix预算不得半更新source或SDK；查询只读原owner。
   sourceSdkMode(1);grabbing=true;sourceSdkFill(90);sourceSdkFill(91);
-  AmclSourceRequestV1 pressure;SDL_zero(pressure);pressure.operation=AMCL_SOURCE_ACQUIRE;pressure.source=1;pressure.count=6;
-  SDL_strlcpy(pressure.control,"pressure-six",sizeof(pressure.control));for(int i=0;i<6;i++)pressure.outputs[i]=(AmclSourceOutputV1){0,chord[i]};
-  AmclSourceSnapshotV1 before,after;SDL_zero(before);SDL_zero(after);CHECK(source->query(sourceProducer,0,NULL,&before)==0);
-  AmclSourceResultV1 rejected=command(pressure);CHECK(!rejected.accepted&&rejected.status==AMCL_SOURCE_PRESSURE);
+  CmclSourceRequestV1 pressure;SDL_zero(pressure);pressure.operation=CMCL_SOURCE_ACQUIRE;pressure.source=1;pressure.count=6;
+  SDL_strlcpy(pressure.control,"pressure-six",sizeof(pressure.control));for(int i=0;i<6;i++)pressure.outputs[i]=(CmclSourceOutputV1){0,chord[i]};
+  CmclSourceSnapshotV1 before,after;SDL_zero(before);SDL_zero(after);CHECK(source->query(sourceProducer,0,NULL,&before)==0);
+  CmclSourceResultV1 rejected=command(pressure);CHECK(!rejected.accepted&&rejected.status==CMCL_SOURCE_PRESSURE);
   CHECK(source->query(sourceProducer,0,NULL,&after)==0&&after.owners==before.owners);pumpSource();
   sourceSdkMode(0);grabbing=false;pumpSource();
   sourceSdkKey(65,1);pumpSource();CHECK(keyA());for(int i=0;i<8;i++)sourceSdkFill(100+i);
   sourceSdkKey(65,0);CHECK(source->query(sourceProducer,0,NULL,&after)==0&&after.held[0]==0&&after.deferredEdges==1);
   pumpSource();CHECK(keyA());pumpSource();CHECK(!keyA());CHECK(source->query(sourceProducer,0,NULL,&after)==0&&after.deferredEdges==0);
   puts("PASS whole budget refusal and void JNI UP terminal retired/deferred then actual next Pump without new input");
-  ownedTextSession(AMCL_INPUT_TEXT_SESSION_STARTED);CHECK(amclInputOwnerReadTextResourceV1(&textResource)==1);
+  ownedTextSession(CMCL_INPUT_TEXT_SESSION_STARTED);CHECK(cmclInputOwnerReadTextResourceV1(&textResource)==1);
   source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(textTap.accepted);
   // 真SDK窗口退出关闭控制票和backend/bridge activation，再创建新窗口；不fake队列清空。
-  OPENHARMONY_CloseControl();sourceSdkDeactivate();amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,0);
+  OPENHARMONY_CloseControl();sourceSdkDeactivate();cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,0);
   SDL_DestroyWindow(activeWindow);activeWindow=SDL_CreateWindow("new Source SDK",640,480,SDL_WINDOW_HIDDEN);CHECK(activeWindow);
   context.payload.surfaceContext.generation=2;context.payload.surfaceContext.windowId=activeWindow->id;CHECK(core->submitEvent(&context)==0);
-  sourceSdkActivate();amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,1);SDL_SetKeyboardFocus(activeWindow);SDL_SetMouseFocus(activeWindow);
+  sourceSdkActivate();cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,1);SDL_SetKeyboardFocus(activeWindow);SDL_SetMouseFocus(activeWindow);
   CHECK(OPENHARMONY_ControlReady(activeWindow->id));for(int i=0;i<4;++i){pumpSource();for(int j=0;j<resultCount;++j)
     CHECK(!((resultEvents[j].type==SDL_EVENT_KEY_DOWN||resultEvents[j].type==SDL_EVENT_KEY_UP)&&resultEvents[j].key.scancode==SDL_SCANCODE_BACKSPACE));}
   CHECK(!SDL_GetKeyboardState(NULL)[SDL_SCANCODE_BACKSPACE]);source->ownedTextKeyTap(sourceProducer,700,textResource.scope,259,&textTap);CHECK(!textTap.accepted);
   puts("PASS SDL unpumped owned pair cancelled by actual SDK window/backend retirement");
-  OPENHARMONY_CloseControl();sourceSdkDeactivate();amclBackendInputSetActive(AMCL_BACKEND_INPUT_SDL3,0);
+  OPENHARMONY_CloseControl();sourceSdkDeactivate();cmclBackendInputSetActive(CMCL_BACKEND_INPUT_SDL3,0);
   SDL_DestroyWindow(activeWindow);activeWindow=NULL;SDL_Quit();return 0;
 }

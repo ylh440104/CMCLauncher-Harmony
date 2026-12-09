@@ -6,7 +6,7 @@ diff --git a/src/fcinit.c b/src/fcinit.c
  
  #include <stdlib.h>
 +#ifdef __OHOS__
-+#include "amcl-generic-fonts.h"
++#include "cmcl-generic-fonts.h"
 +#endif
  
  #if defined(FC_ATOMIC_INT_NIL)
@@ -22,7 +22,7 @@ diff --git a/src/fcinit.c b/src/fcinit.c
  	"  <cachedir prefix=\"xdg\">fontconfig</cachedir>"
 +#ifdef __OHOS__
 +        /* 与 HAP 的同源 generic 规则，不依赖 cwd 下存在系统配置。 */
-+        AMCL_FONTCONFIG_GENERIC_RULES
++        CMCL_FONTCONFIG_GENERIC_RULES
 +#endif
  	"  <include ignore_missing=\"yes\">" CONFIGDIR
  	"</include>"
@@ -149,7 +149,7 @@ diff --git a/src/fccfg.c b/src/fccfg.c
 +    return result;
 +}
 +
-+/* 槽外私有缓存，不修改 amcl-runtime.json 所列安装树、封存摘要或安装/use 租约。
++/* 槽外私有缓存，不修改 cmcl-runtime.json 所列安装树、封存摘要或安装/use 租约。
 + * 只识别交付契约的两种布局；地址取自本函数，避免被其它 FC 符号插桩指向无关 DSO。
 + * 不扫描父目录，不解释任意 JSON，也不猜 /data/storage 等系统前缀。 */
 +static FcChar8 *
@@ -182,7 +182,7 @@ diff --git a/src/fccfg.c b/src/fccfg.c
 +        return NULL;
 +    struct stat owner;
 +    FcChar8 *result = NULL;
-+    const char *name = ".amcl-fontconfig-cache";
++    const char *name = ".cmcl-fontconfig-cache";
 +    if (fstat (parent, &owner) == 0 && S_ISDIR (owner.st_mode) &&
 +        owner.st_uid == geteuid() && (owner.st_mode & S_IWUSR) &&
 +        !(owner.st_mode & (S_IWGRP | S_IWOTH))) {

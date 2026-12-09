@@ -10,9 +10,9 @@
 #define OPENHARMONY_WINDOW_AUXILIARY_PBUFFER 1
 #define OPENHARMONY_WINDOW_PRESENTED 0
 using SDL_GLContext=void*;using SDL_ThreadID=uint64_t;
-struct SDL_WindowData {int role=1,surface_state=0;bool amcl_surface_suspended=false,is_current=false;
-    EGLSurface egl_surface=reinterpret_cast<void*>(10);SDL_ThreadID owner_thread=0,amcl_resume_thread=0;
-    SDL_GLContext last_context=nullptr,amcl_resume_context=nullptr;};
+struct SDL_WindowData {int role=1,surface_state=0;bool cmcl_surface_suspended=false,is_current=false;
+    EGLSurface egl_surface=reinterpret_cast<void*>(10);SDL_ThreadID owner_thread=0,cmcl_resume_thread=0;
+    SDL_GLContext last_context=nullptr,cmcl_resume_context=nullptr;};
 struct SDL_Window {SDL_WindowData* internal;SDL_Window* next=nullptr;};
 struct SDL_VideoData {bool renderer_fatal=false;};
 struct SDL_VideoDevice {
@@ -29,8 +29,8 @@ SDL_Window* SDL_GL_GetCurrentWindow(){return currentWindow;}
 SDL_GLContext SDL_GL_GetCurrentContext(){return fixture::getContext();}
 bool SDL_SetError(const char* error){lastError=error;return false;}
 bool SDL_EGL_SetError(const char* error,const char*){return SDL_SetError(error);}
-const AmclGraphicsRuntimeV1* AMCL_GraphicsRuntime(){return &fixture::activeRuntime->publicApi;}
-bool AMCL_GraphicsRuntimeRequired(){return true;}
+const CmclGraphicsRuntimeV1* CMCL_GraphicsRuntime(){return &fixture::activeRuntime->publicApi;}
+bool CMCL_GraphicsRuntimeRequired(){return true;}
 bool OPENHARMONY_GLES_EnsureWindowConfig(SDL_VideoDevice*,bool){return true;}
 bool OPENHARMONY_GLES_ReplaySwapInterval(SDL_VideoDevice*,SDL_Window*,bool){return true;}
 void OPENHARMONY_GLES_SetCurrentCache(SDL_VideoDevice*,SDL_Window* window,SDL_GLContext){currentWindow=window;}
@@ -52,7 +52,7 @@ bool OPENHARMONY_GLES_DestroyContext(SDL_VideoDevice*,SDL_GLContext);
 @SDL_CREATE@
 @SDL_DESTROY@
 int main(){
-    using namespace amcl::graphics;
+    using namespace cmcl::graphics;
     GraphicsRuntimeBinding runtime;runtime.profile=FindGraphicsProfile("mobilegl");runtime.features=std::make_unique<GraphicsFeatureState>();
     fixture::activeRuntime=&runtime;fixture::contexts.clear();fixture::current=0;fixture::next=1;
     fixture::fault="global-state";fixture::surfaces=0;fixture::pendingError=0;
@@ -65,7 +65,7 @@ int main(){
     abi.reserveContext=[](void* shared)->uint64_t{return ReserveGraphicsContext(*fixture::activeRuntime,shared);};
     abi.commitContext=[](uint64_t permit,void* context)->int{return CommitGraphicsContext(*fixture::activeRuntime,permit,context);};
     abi.retireContext=[](void* context)->int{return RetireGraphicsContext(*fixture::activeRuntime,context);};
-    abi.inspectContext=amclGraphicsInspectContextV1;
+    abi.inspectContext=cmclGraphicsInspectContextV1;
     SDL_WindowData auxiliary,presented;presented.role=0;presented.egl_surface=reinterpret_cast<void*>(11);
     SDL_Window mainWindow{&presented},utility{&auxiliary,&mainWindow};
     SDL_VideoData video;videoData=&video;SDL_VideoDevice::Egl egl;

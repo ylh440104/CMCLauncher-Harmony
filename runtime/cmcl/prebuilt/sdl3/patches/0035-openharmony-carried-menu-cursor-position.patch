@@ -1,17 +1,17 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -113,6 +113,8 @@
- #define AMCL_EVENT_MENU_POINTER 1008
- #define AMCL_EVENT_INPUT_RESET  1009
- #define AMCL_EVENT_CURSOR_POSITION 1010
-+#define AMCL_EVENT_CARRIED_WARP 1018
-+#define AMCL_EVENT_CARRIED_MOTION 1019
- #define AMCL_MENU_POINTER_MOVE   0
- #define AMCL_MENU_POINTER_DOWN   1
- #define AMCL_MENU_POINTER_UP     2
+ #define CMCL_EVENT_MENU_POINTER 1008
+ #define CMCL_EVENT_INPUT_RESET  1009
+ #define CMCL_EVENT_CURSOR_POSITION 1010
++#define CMCL_EVENT_CARRIED_WARP 1018
++#define CMCL_EVENT_CARRIED_MOTION 1019
+ #define CMCL_MENU_POINTER_MOVE   0
+ #define CMCL_MENU_POINTER_DOWN   1
+ #define CMCL_MENU_POINTER_UP     2
 @@ -490,13 +492,18 @@
-     int (*TypedNextThrough)(Uint32, AMCL_BackendInputEvent *, Uint64);
+     int (*TypedNextThrough)(Uint32, CMCL_BackendInputEvent *, Uint64);
      Uint64 (*LegacyPeekOrder)(void);
      int (*LegacyNextThrough)(int *, int *, int *, int *, int *, Uint64);
 +    Uint64 (*MenuWarp)(Uint32, Uint64, double, double);
@@ -53,9 +53,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +static bool OPENHARMONY_MenuMotionCurrent(void *userdata)
 +{
 +    OPENHARMONY_MenuMotion *motion = userdata;
-+    SDL_Window *window = OPENHARMONY_AMCL_GetLiveInputWindow(motion->window);
++    SDL_Window *window = OPENHARMONY_CMCL_GetLiveInputWindow(motion->window);
 +    return window && window == SDL_GetMouseFocus() && window->internal &&
-+        window->internal->amcl_generation == motion->generation && host_menu_mode_epoch == motion->mode_epoch &&
++        window->internal->cmcl_generation == motion->generation && host_menu_mode_epoch == motion->mode_epoch &&
 +        !motion->bridge->IsGrabbing();
 +}
 +
@@ -70,8 +70,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +static void OPENHARMONY_SendCarriedMotion(OPENHARMONY_HostBridge *bridge, SDL_Window *window,
 +                                         double x, double y, bool warp)
 +{
-+    OPENHARMONY_MenuMotion motion = {bridge, window->id, window->internal->amcl_generation, host_menu_mode_epoch, x, y};
-+    SDL_AMCL_InputReceipt receipt = {&motion, OPENHARMONY_MenuMotionCurrent, OPENHARMONY_MenuMotionCached, window->id};
++    OPENHARMONY_MenuMotion motion = {bridge, window->id, window->internal->cmcl_generation, host_menu_mode_epoch, x, y};
++    SDL_CMCL_InputReceipt receipt = {&motion, OPENHARMONY_MenuMotionCurrent, OPENHARMONY_MenuMotionCached, window->id};
 +    if (!OPENHARMONY_MenuMotionCurrent(&motion)) return;
 +    if (warp) SDL_GetMouse()->has_position = false;
 +    receipt.carriedMenuMotion = true;
@@ -87,9 +87,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              }
              break;
          }
-+        case AMCL_EVENT_CARRIED_WARP:
-+        case AMCL_EVENT_CARRIED_MOTION:
-         case AMCL_EVENT_CURSOR_POSITION: {
++        case CMCL_EVENT_CARRIED_WARP:
++        case CMCL_EVENT_CARRIED_MOTION:
+         case CMCL_EVENT_CURSOR_POSITION: {
 -            // 记录内保留当时坐标，不读取生产者已推进到的未来位置。按位解码无精度损失。
              const int words[4] = {i1, i2, i3, i4};
              double x = 0.0, y = 0.0;
@@ -97,14 +97,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              SDL_memcpy(&y, words + 2, sizeof(y));
 -            if (isfinite(x) && isfinite(y) && !bridge->IsGrabbing())
 +            if (!isfinite(x) || !isfinite(y) || bridge->IsGrabbing()) break;
-+            if (type == AMCL_EVENT_CURSOR_POSITION) {
++            if (type == CMCL_EVENT_CURSOR_POSITION) {
                  SDL_SendMouseMotion(0, input_window, SDL_DEFAULT_MOUSE_ID, false, (float)x, (float)y);
 +            } else {
-+                OPENHARMONY_SendCarriedMotion(bridge, input_window, x, y, type == AMCL_EVENT_CARRIED_WARP);
++                OPENHARMONY_SendCarriedMotion(bridge, input_window, x, y, type == CMCL_EVENT_CARRIED_WARP);
 +            }
              break;
          }
-         case AMCL_EVENT_KEY: {
+         case CMCL_EVENT_KEY: {
 @@ -2405,11 +2457,25 @@
                                           SDL_WindowID presented_id)
  {
@@ -118,9 +118,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +        Uint64 fence = SDL_min(frame_fence, bridge->pump_order_limit);
 +        unsigned followups = 0;
          bridge->pump_budget = 1;
--        for (int budget = 0; budget < AMCL_PUMP_BUDGET; ++budget) {
+-        for (int budget = 0; budget < CMCL_PUMP_BUDGET; ++budget) {
 +        /* 显式设位只处理其有限序号前缀；日常轮询保持原预算。 */
-+        for (unsigned budget = 0; finish_request || budget < AMCL_PUMP_BUDGET || bridge->pending_menu_warp_order; ++budget) {
++        for (unsigned budget = 0; finish_request || budget < CMCL_PUMP_BUDGET || bridge->pending_menu_warp_order; ++budget) {
 +            /* watcher返回后才扩展到其请求的有限前缀。最多8次；循环应答余下留给下一次正常pump。 */
 +            if (bridge->pending_menu_warp_order) {
 +                if (bridge->pending_menu_warp_target == presented_id && bridge->pending_menu_warp_order > fence &&
@@ -131,11 +131,11 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +                }
 +                bridge->pending_menu_warp_order = 0;
 +            }
-             if (!OPENHARMONY_AMCL_IsPresentedActive() ||
-                 !OPENHARMONY_AMCL_GetLiveInputWindow(presented_id)) break;
+             if (!OPENHARMONY_CMCL_IsPresentedActive() ||
+                 !OPENHARMONY_CMCL_GetLiveInputWindow(presented_id)) break;
              const Uint64 legacy_order = bridge->LegacyPeekOrder();
 @@ -2473,6 +2539,7 @@
-     OPENHARMONY_AMCL_PublishTouchInputTarget(bridge, presented);
+     OPENHARMONY_CMCL_PublishTouchInputTarget(bridge, presented);
      bool typed_relative_owner = OPENHARMONY_GetTypedNext(bridge) != NULL;
      if (bridge->InteractionFence) {
 +        if (!bridge->MenuWarp && OPENHARMONY_ControlReady(presented_id)) (void)OPENHARMONY_GetMenuWarpRequest(bridge);
@@ -168,20 +168,20 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    HMODULE module = NULL;
 +    return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 +        (LPCSTR)(uintptr_t)host_look_port->verifyOwner, &module) &&
-+        (uintptr_t)GetProcAddress(module, name) == address && amclControlAddressInOwner(address, (uintptr_t)module);
++        (uintptr_t)GetProcAddress(module, name) == address && cmclControlAddressInOwner(address, (uintptr_t)module);
 +#else
 +    Dl_info owner = {0}, symbol = {0};
 +    return dladdr((const void *)host_look_port->verifyOwner, &owner) && dladdr((const void *)address, &symbol) &&
 +        owner.dli_fbase == symbol.dli_fbase && (uintptr_t)symbol.dli_saddr == address && symbol.dli_sname &&
-+        SDL_strcmp(symbol.dli_sname, name) == 0 && amclControlAddressInOwner(address, (uintptr_t)owner.dli_fbase);
++        SDL_strcmp(symbol.dli_sname, name) == 0 && cmclControlAddressInOwner(address, (uintptr_t)owner.dli_fbase);
 +#endif
 +}
 +
 +static OPENHARMONY_MenuWarpRequest OPENHARMONY_GetMenuWarpRequest(OPENHARMONY_HostBridge *bridge)
 +{
 +    if (bridge->MenuWarp) return bridge->MenuWarp;
-+    const char *desc = SDL_getenv_unsafe("AMCL_SDL_MENU_WARP_V1");
-+    const char prefix[] = "AMCLSDLW:2:";
++    const char *desc = SDL_getenv_unsafe("CMCL_SDL_MENU_WARP_V1");
++    const char prefix[] = "CMCLSDLW:2:";
 +    if (!desc || SDL_strncmp(desc, prefix, sizeof(prefix) - 1) != 0 ||
 +        !host_look_port || !host_control_port || host_look_port->ownerHost != host_control_port->ownerHost) return NULL;
 +    const char *p = desc + sizeof(prefix) - 1;
@@ -206,12 +206,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +{
 +    const SDL_WindowID target = window->id;
 +    if (window != SDL_GetMouseFocus() || !OPENHARMONY_ControlReady(target) ||
-+        window != OPENHARMONY_AMCL_GetLiveInputWindow(target) || window != SDL_GetMouseFocus()) return false;
++        window != OPENHARMONY_CMCL_GetLiveInputWindow(target) || window != SDL_GetMouseFocus()) return false;
 +    if (host_menu_warp_dispatching && host_control_target == window->id && host_last_x == x && host_last_y == y) return true;
 +    OPENHARMONY_HostBridge *bridge = OPENHARMONY_GetHostBridge();
 +    if (!bridge || !bridge->InteractionFence || bridge->IsGrabbing()) return false;
 +    OPENHARMONY_MenuWarpRequest request = OPENHARMONY_GetMenuWarpRequest(bridge);
-+    const Uint64 order = request ? request(AMCL_BACKEND_ID_SDL3, window->id, x, y) : 0;
++    const Uint64 order = request ? request(CMCL_BACKEND_ID_SDL3, window->id, x, y) : 0;
 +    if (!order) return false;
 +    if (bridge->pump_budget || host_control_dispatch_depth) {
 +        bridge->pending_menu_warp_order = order;
@@ -229,8 +229,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +{
 +    SDL_Window *window = SDL_GetMouseFocus();
 +    int origin_x, origin_y;
-+    if (window && window == OPENHARMONY_AMCL_GetInputWindow() && SDL_GetWindowPosition(window, &origin_x, &origin_y) &&
-+        SDL_AMCL_TryWarpMenuCursor(window, x - (float)origin_x, y - (float)origin_y)) return true;
++    if (window && window == OPENHARMONY_CMCL_GetInputWindow() && SDL_GetWindowPosition(window, &origin_x, &origin_y) &&
++        SDL_CMCL_TryWarpMenuCursor(window, x - (float)origin_x, y - (float)origin_y)) return true;
 +    return SDL_Unsupported();
  }
  
@@ -256,12 +256,12 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    return buttons;
  }
  
- void OPENHARMONY_AMCL_InitMouse(void)
+ void OPENHARMONY_CMCL_InitMouse(void)
 @@ -2904,16 +3062,15 @@
          return;
      }
  
--#ifdef SDL_AMCL_DESKTOP_HOST
+-#ifdef SDL_CMCL_DESKTOP_HOST
 -    if (OPENHARMONY_IsDesktopDevice()) {
 -        mouse->GetGlobalMouseState = OPENHARMONY_DesktopGlobalMouseState;
 -    }
@@ -278,9 +278,9 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      mouse->SetRelativeMouseMode = OPENHARMONY_SetRelativeMouseMode;
  
      SDL_SetDefaultCursor(OPENHARMONY_CreateDefaultCursor());
-diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL_amcldesktop.c
---- a/src/video/openharmony/SDL_amcldesktop.c
-+++ b/src/video/openharmony/SDL_amcldesktop.c
+diff --git a/src/video/openharmony/SDL_cmcldesktop.c b/src/video/openharmony/SDL_cmcldesktop.c
+--- a/src/video/openharmony/SDL_cmcldesktop.c
++++ b/src/video/openharmony/SDL_cmcldesktop.c
 @@ -228,21 +228,6 @@
      return true;
  }
@@ -300,12 +300,12 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
 -    return buttons;
 -}
 -
- static SDL_DisplayMode DisplayMode(const AmclDesktopDisplay *info)
+ static SDL_DisplayMode DisplayMode(const CmclDesktopDisplay *info)
  {
      SDL_DisplayMode mode; SDL_zero(mode);
-diff --git a/src/video/openharmony/SDL_amcldesktop.h b/src/video/openharmony/SDL_amcldesktop.h
---- a/src/video/openharmony/SDL_amcldesktop.h
-+++ b/src/video/openharmony/SDL_amcldesktop.h
+diff --git a/src/video/openharmony/SDL_cmcldesktop.h b/src/video/openharmony/SDL_cmcldesktop.h
+--- a/src/video/openharmony/SDL_cmcldesktop.h
++++ b/src/video/openharmony/SDL_cmcldesktop.h
 @@ -11,7 +11,6 @@
  void OPENHARMONY_DesktopQuit(void);
  bool OPENHARMONY_DesktopFullscreen(SDL_Window *window, SDL_VideoDisplay *display,
@@ -333,7 +333,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
 +    ConstrainMousePosition(mouse, window, x, y);
 +}
 +
-+bool SDL_AMCL_TryWarpMenuCursor(SDL_Window *window, float x, float y)
++bool SDL_CMCL_TryWarpMenuCursor(SDL_Window *window, float x, float y)
 +{
 +    SDL_Mouse *mouse = SDL_GetMouse();
 +    if (!window) window = mouse->focus;
@@ -343,7 +343,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
 +    return mouse->TryWarpMenuCursor(window, x, y);
  }
  
- static void SDL_PrivateSendMouseMotion(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, bool relative, float x, float y, SDL_AMCL_InputReceipt *receipt)
+ static void SDL_PrivateSendMouseMotion(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, bool relative, float x, float y, SDL_CMCL_InputReceipt *receipt)
 @@ -815,12 +835,7 @@
          y = (mouse->last_y + yrel);
          ConstrainMousePosition(mouse, window, &x, &y);
@@ -359,7 +359,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
              xrel = x - mouse->last_x;
              yrel = y - mouse->last_y;
 @@ -843,8 +858,13 @@
-     if (!SDL_AMCL_InputCurrent(receipt)) return;
+     if (!SDL_CMCL_InputCurrent(receipt)) return;
      // modify internal state
      {
 -        mouse->x_accu += xrel;
@@ -386,8 +386,8 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
 +        *y = mouse->y_accu + mouse->carried_y_accu;
      }
  #ifdef SDL_VIDEO_DRIVER_OPENHARMONY
--    if (x || y) SDL_AMCL_ObserveLookPoll(mouse->x_accu, mouse->y_accu);
-+    if (x || y) SDL_AMCL_ObserveLookPoll(mouse->x_accu + mouse->carried_x_accu, mouse->y_accu + mouse->carried_y_accu);
+-    if (x || y) SDL_CMCL_ObserveLookPoll(mouse->x_accu, mouse->y_accu);
++    if (x || y) SDL_CMCL_ObserveLookPoll(mouse->x_accu + mouse->carried_x_accu, mouse->y_accu + mouse->carried_y_accu);
  #endif
 +    mouse->carried_x_accu = mouse->carried_y_accu = 0.0f;
      mouse->x_accu = 0.0f;
@@ -398,7 +398,7 @@ diff --git a/src/events/SDL_mouse.c b/src/events/SDL_mouse.c
  {
      SDL_Mouse *mouse = SDL_GetMouse();
 +    /* 隐藏系统光标的菜单可连续定位中心；先判定触控承接，再沿用普通warp模拟。 */
-+    if (SDL_AMCL_TryWarpMenuCursor(window, x, y)) return;
++    if (SDL_CMCL_TryWarpMenuCursor(window, x, y)) return;
      SDL_MaybeEnableWarpEmulation(window, x, y);
 -
      SDL_PerformWarpMouseInWindow(window, x, y, mouse->warp_emulation_active);
@@ -431,19 +431,19 @@ diff --git a/src/events/SDL_mouse_c.h b/src/events/SDL_mouse_c.h
  
  // Send a mouse button event
  #include "SDL_inputdelivery_c.h"
-+extern SDL_AMCL_INPUT_HIDDEN bool SDL_AMCL_TryWarpMenuCursor(SDL_Window *window, float x, float y);
++extern SDL_CMCL_INPUT_HIDDEN bool SDL_CMCL_TryWarpMenuCursor(SDL_Window *window, float x, float y);
  /* 仅内部受控运动携 receipt，公开 SDL_SendMouseMotion 的 ABI 与原政策不变。 */
- extern SDL_AMCL_INPUT_HIDDEN void SDL_SendMouseMotionWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, bool relative, float x, float y, SDL_AMCL_InputReceipt *receipt);
- extern SDL_AMCL_INPUT_HIDDEN void SDL_SendMouseButtonWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, SDL_AMCL_InputReceipt *receipt);
+ extern SDL_CMCL_INPUT_HIDDEN void SDL_SendMouseMotionWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, bool relative, float x, float y, SDL_CMCL_InputReceipt *receipt);
+ extern SDL_CMCL_INPUT_HIDDEN void SDL_SendMouseButtonWithReceipt(Uint64 timestamp, SDL_Window *window, SDL_MouseID mouseID, Uint8 button, bool down, SDL_CMCL_InputReceipt *receipt);
 diff --git a/src/events/SDL_inputdelivery_c.h b/src/events/SDL_inputdelivery_c.h
 --- a/src/events/SDL_inputdelivery_c.h
 +++ b/src/events/SDL_inputdelivery_c.h
 @@ -29,6 +29,8 @@
      /* 原目标已退休且无法再发事件时，仅在共享端口认可的old UP上清实际ABI缓存。 */
      bool cacheOnly, cached, posted;
-     SDL_AMCL_TextDemand textDemand;
+     SDL_CMCL_TextDemand textDemand;
 +    /* 真实承接菜单平移在菜单内可轮询，重新抓取时只退休尚未读取的这一部分。 */
 +    bool carriedMenuMotion;
- } SDL_AMCL_InputReceipt;
- static bool SDL_AMCL_InputCurrent(SDL_AMCL_InputReceipt *receipt) {
+ } SDL_CMCL_InputReceipt;
+ static bool SDL_CMCL_InputCurrent(SDL_CMCL_InputReceipt *receipt) {
      if (!receipt) return true;

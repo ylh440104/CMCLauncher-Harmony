@@ -1,12 +1,12 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -102,7 +102,7 @@
  // for poll-style dispatch. We attach to the poll-style cursor rather than
  // adding a third.
  //
--// AMCLSDLV:2 gives SDL a dedicated read cursor and keeps menu-pointer transactions
-+// AMCLSDLV:3 gives SDL a dedicated read cursor and keeps menu-pointer transactions
+-// CMCLSDLV:2 gives SDL a dedicated read cursor and keeps menu-pointer transactions
++// CMCLSDLV:3 gives SDL a dedicated read cursor and keeps menu-pointer transactions
  // intact until the SDL-specific host adapter has applied its present barrier. In
  // v1 the host folded DOWN into PRESS immediately; because this backend had already
  // sampled the cursor, Minecraft received PRESS(oldX, oldY) and MOTION(newX, newY)
@@ -33,14 +33,14 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 - * were tried and measured wrong on a real device. */
 -static bool host_typed_relative_seen;
 +static Uint8 host_key_planes[SDL_SCANCODE_COUNT];
-+typedef struct AMCL_ButtonContributor {
++typedef struct CMCL_ButtonContributor {
 +    Uint64 device;
 +    Uint8 plane;
 +    Uint8 button;
 +    bool used;
-+} AMCL_ButtonContributor;
-+#define AMCL_BUTTON_CONTRIBUTORS 512
-+static AMCL_ButtonContributor host_button_contributors[AMCL_BUTTON_CONTRIBUTORS];
++} CMCL_ButtonContributor;
++#define CMCL_BUTTON_CONTRIBUTORS 512
++static CMCL_ButtonContributor host_button_contributors[CMCL_BUTTON_CONTRIBUTORS];
 +static unsigned host_button_counts[SDL_BUTTON_X2 + 1];
 +
  static Uint32 host_relative_disable_authority;
@@ -54,24 +54,24 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +        SDL_zeroa(host_key_planes);
 +        SDL_zeroa(host_button_contributors);
 +        SDL_zeroa(host_button_counts);
-         host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+         host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
          host_presented_active = false;
          host_deactivation_draining = false;
 @@ -821,7 +829,7 @@
  }
  
- #define AMCL_SDL_BRIDGE_ENV "AMCL_SDL_INPUT_BRIDGE"
--#define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:2:"
-+#define AMCL_SDL_BRIDGE_PREFIX "AMCLSDLV:3:"
- #define AMCL_FOREGROUND_ENV "AMCL_WINDOW_FOREGROUND"
+ #define CMCL_SDL_BRIDGE_ENV "CMCL_SDL_INPUT_BRIDGE"
+-#define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:2:"
++#define CMCL_SDL_BRIDGE_PREFIX "CMCLSDLV:3:"
+ #define CMCL_FOREGROUND_ENV "CMCL_WINDOW_FOREGROUND"
  
  // Parse the host's environment channel. All-or-nothing: a partially parsed
 @@ -1033,7 +1041,7 @@
      // measurements in OPENHARMONY_HostSym(). Format, published by the host as
-     // AMCL_SDL_INPUT_BRIDGE:
+     // CMCL_SDL_INPUT_BRIDGE:
      //
--    //   AMCLSDLV:2:<next>,<setActive>,<notifyPresent>,<setGrab>,<isGrab>,<getCursor>,<setLookCursor>
-+    //   AMCLSDLV:3:<next>,<setActive>,<notifyPresent>,<setGrab>,<isGrab>,<getCursor>,<setLookCursor>
+-    //   CMCLSDLV:2:<next>,<setActive>,<notifyPresent>,<setGrab>,<isGrab>,<getCursor>,<setLookCursor>
++    //   CMCLSDLV:3:<next>,<setActive>,<notifyPresent>,<setGrab>,<isGrab>,<getCursor>,<setLookCursor>
      //
      // decimal uintptr_t values. Magic and version are checked strictly: a
      // mismatch means the host is newer or older than this backend, and guessing
@@ -99,10 +99,10 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 - *     produces no typed RELATIVE record at all.
 - *   · "pointer capture granted" -- true because the platform cursor lock
 - *     succeeds whenever the device merely *reports* a mouse capability
-- *     (`InputDeviceMonitor: capability changed: mouse=1` → `AMCL_CURSOR_LOCK:
+- *     (`InputDeviceMonitor: capability changed: mouse=1` → `CMCL_CURSOR_LOCK:
 - *     cursor locked to window 89`), even with no mouse moving.  Device log:
 - *     `grabbed-motion site=typed-owner delivered=0 suppressed=8192` while the
-- *     host kept producing look samples (`AMCL_INSRC looks touch=266`).
+- *     host kept producing look samples (`CMCL_INSRC looks touch=266`).
 - *
 - * Touch look never becomes a typed RELATIVE record: the host look funnel
 - * accumulates it and it exists only in the cursor snapshot.  So ownership must
@@ -140,7 +140,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 -    }
 +
 +    }
-+    (void)typed_relative_owner; // 来源已由AMCLSDLV:3快照区分。
++    (void)typed_relative_owner; // 来源已由CMCLSDLV:3快照区分。
 +
  
      // Read both axes in one call so they cannot come from different samples.
@@ -202,7 +202,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +static void OPENHARMONY_ResetKeyPlane(Uint8 mask)
 +{
 +    bool released[SDL_SCANCODE_COUNT] = { false };
-+    SDL_Window *window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *window = OPENHARMONY_CMCL_GetInputWindow();
 +    const SDL_WindowID window_id = window ? window->id : 0;
 +    // 先原子地摘掉本次旧owner集合；同步watcher不得让后续遍历误删新取得的owner。
 +    for (int key = 1; key < SDL_SCANCODE_COUNT; ++key) {
@@ -212,7 +212,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    }
 +    for (int key = 1; key < SDL_SCANCODE_COUNT; ++key) {
 +        if (!released[key] || host_key_planes[key]) continue;
-+        if (!window_id || !OPENHARMONY_AMCL_GetLiveInputWindow(window_id)) return;
++        if (!window_id || !OPENHARMONY_CMCL_GetLiveInputWindow(window_id)) return;
 +        SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, 0, (SDL_Scancode)key, false);
 +    }
 +}
@@ -224,8 +224,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +{
 +    if (!window || button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2) return;
 +    int found = -1, free_slot = -1;
-+    for (int i = 0; i < AMCL_BUTTON_CONTRIBUTORS; ++i) {
-+        AMCL_ButtonContributor *item = &host_button_contributors[i];
++    for (int i = 0; i < CMCL_BUTTON_CONTRIBUTORS; ++i) {
++        CMCL_ButtonContributor *item = &host_button_contributors[i];
 +        if (!item->used) { if (free_slot < 0) free_slot = i; continue; }
 +        if (item->plane == plane && item->device == device && item->button == button) { found = i; break; }
 +    }
@@ -235,7 +235,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +            SDL_LogError(SDL_LOG_CATEGORY_INPUT, "openharmony: logical button contributors exhausted");
 +            return; // 未取得owner，不制造以后无法配对的Down。
 +        }
-+        AMCL_ButtonContributor *item = &host_button_contributors[free_slot];
++        CMCL_ButtonContributor *item = &host_button_contributors[free_slot];
 +        item->plane = plane; item->device = device; item->button = button; item->used = true;
 +        if (host_button_counts[button]++ != 0) return;
 +    } else {
@@ -250,17 +250,17 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +static void OPENHARMONY_ResetButtonContributors(Uint8 mask, Uint64 device, bool only_device)
 +{
 +    bool released[SDL_BUTTON_X2 + 1] = { false };
-+    SDL_Window *window = OPENHARMONY_AMCL_GetInputWindow();
++    SDL_Window *window = OPENHARMONY_CMCL_GetInputWindow();
 +    const SDL_WindowID window_id = window ? window->id : 0;
-+    for (int i = 0; i < AMCL_BUTTON_CONTRIBUTORS; ++i) {
-+        AMCL_ButtonContributor item = host_button_contributors[i];
++    for (int i = 0; i < CMCL_BUTTON_CONTRIBUTORS; ++i) {
++        CMCL_ButtonContributor item = host_button_contributors[i];
 +        if (!item.used || !(item.plane & mask) || (only_device && item.device != device)) continue;
 +        host_button_contributors[i].used = false;
 +        if (--host_button_counts[item.button] == 0) released[item.button] = true;
 +    }
 +    for (int button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2; ++button) {
 +        if (!released[button] || host_button_counts[button]) continue;
-+        window = window_id ? OPENHARMONY_AMCL_GetLiveInputWindow(window_id) : NULL;
++        window = window_id ? OPENHARMONY_CMCL_GetLiveInputWindow(window_id) : NULL;
 +        if (!window) return;
 +        SDL_SendMouseButton(0, window, SDL_DEFAULT_MOUSE_ID, (Uint8)button, false);
 +    }
@@ -273,28 +273,28 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
                  // i2 carries the host's scancode, which is what SDL wants as
                  // the raw code; fall back to the key itself when absent.
                  const int rawcode = i2 ? i2 : i1;
--                SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, rawcode, scancode, i3 != AMCL_GLFW_RELEASE);
+-                SDL_SendKeyboardKey(0, SDL_DEFAULT_KEYBOARD_ID, rawcode, scancode, i3 != CMCL_GLFW_RELEASE);
 +                OPENHARMONY_SendKeyFromPlane(1, 0, rawcode, scancode, i3);
              }
              break;
          }
 @@ -1589,9 +1654,9 @@
  
-         case AMCL_EVENT_MOUSE_BUTTON:
+         case CMCL_EVENT_MOUSE_BUTTON:
              if (input_window) {
 -                SDL_SendMouseButton(0, input_window, SDL_DEFAULT_MOUSE_ID,
 -                                    OPENHARMONY_ButtonFromGlfwButton(i1),
--                                    i2 != AMCL_GLFW_RELEASE);
+-                                    i2 != CMCL_GLFW_RELEASE);
 +                OPENHARMONY_SendButtonFromPlane(1, 0, 0, input_window,
 +                                                OPENHARMONY_ButtonFromGlfwButton(i1),
-+                                                i2 != AMCL_GLFW_RELEASE);
++                                                i2 != CMCL_GLFW_RELEASE);
              }
              break;
  
 @@ -1603,13 +1668,9 @@
              break;
  
-         case AMCL_EVENT_INPUT_RESET:
+         case CMCL_EVENT_INPUT_RESET:
 -            // The host dropped events (ring overflow) or rebuilt the window, so
 -            // the release half of anything currently held may never arrive.
 -            // Clear *both* devices: dropping only the keyboard leaves a mouse
@@ -314,28 +314,28 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
              // back as its own raw code, because the first translation dropped it.
 -            SDL_SendKeyboardKey(event.monotonicTimeNs, SDL_DEFAULT_KEYBOARD_ID,
 -                                event.rawCode, (SDL_Scancode)event.code,
--                                event.action != AMCL_BACKEND_ACTION_UP);
+-                                event.action != CMCL_BACKEND_ACTION_UP);
 +            OPENHARMONY_SendKeyFromPlane(2, event.monotonicTimeNs, event.rawCode,
 +                                        (SDL_Scancode)event.code,
-+                                        event.action == AMCL_BACKEND_ACTION_UP ? 0 :
-+                                        (event.action == AMCL_BACKEND_ACTION_REPEAT ? 2 : 1));
++                                        event.action == CMCL_BACKEND_ACTION_UP ? 0 :
++                                        (event.action == CMCL_BACKEND_ACTION_REPEAT ? 2 : 1));
              break;
  
-         case AMCL_BACKEND_EVENT_BUTTON:
+         case CMCL_BACKEND_EVENT_BUTTON:
              if (input_window) {
 -                SDL_SendMouseButton(event.monotonicTimeNs, input_window,
 -                                    OPENHARMONY_MouseIDFromHost(event.deviceId), (Uint8)event.code,
--                                    event.action != AMCL_BACKEND_ACTION_UP);
+-                                    event.action != CMCL_BACKEND_ACTION_UP);
 +                OPENHARMONY_SendButtonFromPlane(2, event.deviceId, event.monotonicTimeNs,
 +                                                input_window, (Uint8)event.code,
-+                                                event.action != AMCL_BACKEND_ACTION_UP);
++                                                event.action != CMCL_BACKEND_ACTION_UP);
              }
              break;
  
 @@ -1886,11 +1948,9 @@
              break;
  
-         case AMCL_BACKEND_EVENT_RESET:
+         case CMCL_BACKEND_EVENT_RESET:
 -            // Same rule as the legacy path: clear both devices. Dropping only
 -            // the keyboard leaves a mouse button latched, which a game reads as
 -            // the player holding attack forever.
@@ -374,8 +374,8 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      OPENHARMONY_PumpHostEvents(bridge);
  
      // MENU_POINTER coordinates are committed while NextEvent drains the legacy ring. Before
--    // AMCLSDLV:2 this pump sampled the cursor only above, then NextEvent immediately returned
-+    // AMCLSDLV:3 this pump sampled the cursor only above, then NextEvent immediately returned
+-    // CMCLSDLV:2 this pump sampled the cursor only above, then NextEvent immediately returned
++    // CMCLSDLV:3 this pump sampled the cursor only above, then NextEvent immediately returned
      // PRESS: Minecraft therefore clicked the previous position and saw the new MOTION one pump
      // later (the user had to tap twice). Sample once more after the ring so DOWN's absolute
      // position enters SDL now. The host holds PRESS until a successful present, so this MOTION is

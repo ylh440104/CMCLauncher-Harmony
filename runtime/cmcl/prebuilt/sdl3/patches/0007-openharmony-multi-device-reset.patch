@@ -1,7 +1,7 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index af848dd..a9f1deb 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -1316,6 +1316,34 @@ static void OPENHARMONY_ReleaseHeldMouseButtons(bool teardown,
          return;
      }
@@ -50,7 +50,7 @@ index af848dd..a9f1deb 100644
 +            if (!(held_sources[source_index].held & SDL_BUTTON_MASK(button))) {
 +                continue;
 +            }
-             input_window = OPENHARMONY_AMCL_GetLiveInputWindowForTeardown(
+             input_window = OPENHARMONY_CMCL_GetLiveInputWindowForTeardown(
                  input_window_id);
              if (!input_window) {
 +                window_lost = true;

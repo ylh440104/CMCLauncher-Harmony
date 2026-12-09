@@ -26,8 +26,8 @@ using SDL_GLContext=void*;using SDL_WindowID=int;using EGLint=int;
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"line %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 struct SDL_WindowData {
     bool is_current=true;int owner_thread=11;SDL_GLContext last_context=reinterpret_cast<void*>(3);
-    int surface_state=1;bool amcl_surface_suspended=false;void* egl_surface=reinterpret_cast<void*>(2);
-    int pending_width=0,role=0;uint64_t amcl_generation=17;
+    int surface_state=1;bool cmcl_surface_suspended=false;void* egl_surface=reinterpret_cast<void*>(2);
+    int pending_width=0,role=0;uint64_t cmcl_generation=17;
 };
 struct SDL_Window {SDL_WindowData* internal;int id=1;int flags=SDL_WINDOW_OPENGL;};
 struct SDL_VideoData {bool renderer_fatal=false;int makecurrent_fail=0,makecurrent_ok=0;};
@@ -37,7 +37,7 @@ struct SDL_VideoDevice {
     bool gl_allow_no_surface=false;
     bool (*GL_MakeCurrent)(SDL_VideoDevice*,SDL_Window*,SDL_GLContext)=nullptr;
 };
-struct AMCL_GraphicsObserverV1 {void(*fatal)(const char*,uint32_t,uint64_t);};
+struct CMCL_GraphicsObserverV1 {void(*fatal)(const char*,uint32_t,uint64_t);};
 SDL_Window* current=nullptr;SDL_Window* live=nullptr;SDL_GLContext currentContext=nullptr;
 SDL_VideoDevice* deviceOwner=nullptr;
 SDL_VideoDevice* _this=nullptr;
@@ -48,8 +48,8 @@ uint32_t firstCode=0;uint64_t firstGeneration=0;std::string firstStage;
 void recordFatal(const char* stage,uint32_t code,uint64_t generation){
     if(fatalCalls++==0){firstCode=code;firstGeneration=generation;firstStage=stage;}
 }
-AMCL_GraphicsObserverV1 observer{recordFatal};
-const AMCL_GraphicsObserverV1* AMCL_GraphicsObserver(){return &observer;}
+CMCL_GraphicsObserverV1 observer{recordFatal};
+const CMCL_GraphicsObserverV1* CMCL_GraphicsObserver(){return &observer;}
 SDL_Window* SDL_GL_GetCurrentWindow(){return current;}
 SDL_GLContext SDL_GL_GetCurrentContext(){return currentContext;}
 SDL_Window* SDL_GetWindowFromID(int id){return live&&live->id==id?live:nullptr;}
@@ -62,9 +62,9 @@ const char* SDL_GetError(){return "injected EGL context loss";}
 void SDL_LogError(int,const char*,...){}
 void SDL_setenv_unsafe(const char*,const char*,int){restartRequired=true;}
 void SDL_SendWindowEvent(SDL_Window* window,int,int,int){++closeCalls;if(destroyOnClose){window->internal=nullptr;live=nullptr;}}
-void OPENHARMONY_AMCL_UpdatePresentedForeground(){}
+void OPENHARMONY_CMCL_UpdatePresentedForeground(){}
 bool OPENHARMONY_ApplyPendingAuxiliaryResize(SDL_VideoDevice*,SDL_Window*,SDL_GLContext){return true;}
-bool OPENHARMONY_AMCL_PreparePresentedWindow(SDL_VideoDevice*,SDL_Window*,SDL_GLContext,bool){return true;}
+bool OPENHARMONY_CMCL_PreparePresentedWindow(SDL_VideoDevice*,SDL_Window*,SDL_GLContext,bool){return true;}
 bool OPENHARMONY_GLES_ReplaySwapInterval(SDL_VideoDevice*,SDL_Window*,bool){return true;}
 bool SDL_EGL_MakeCurrentWithError(SDL_VideoDevice*,void*,SDL_GLContext context,EGLint* error){
     ++driverCalls;*error=driverFails?driverError:EGL_SUCCESS;

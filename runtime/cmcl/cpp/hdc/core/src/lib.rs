@@ -1,4 +1,4 @@
-//! AMCL完整HDC嵌入层。固定上游保留认证、客户端、服务器、USB、网络发现和传输模块。
+//! CMCL完整HDC嵌入层。固定上游保留认证、客户端、服务器、USB、网络发现和传输模块。
 //! 仅运行手机本机TCP通道；内部客户端增加私有接入，不修改HOME或全局stdout/stderr。
 #[path="upstream/auth.rs"] mod auth;
 #[path="upstream/client.rs"] mod client;
@@ -25,7 +25,7 @@ static POW_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU
 
 /// 新挑战及取消都切换代次；在入队时取得代次，防止取消后才启动的旧 worker 继续耗 CPU。
 #[no_mangle]
-pub extern "C" fn amcl_hdc_core_next_pow() -> u64 { POW_GENERATION.fetch_add(1, Ordering::AcqRel) + 1 }
+pub extern "C" fn cmcl_hdc_core_next_pow() -> u64 { POW_GENERATION.fetch_add(1, Ordering::AcqRel) + 1 }
 
 /// 服务器成功bind/listen后发布实际端口；调用方不能把“线程已创建”当作服务就绪。
 pub(crate) fn report_listening(port: u16) { PORT.store(port, Ordering::Release); }
@@ -38,7 +38,7 @@ unsafe fn text(pointer: *const c_char) -> Result<String, ()> {
 
 /// 从NAPI异步worker调用；返回正数实际端口，负数为初始化错误。身份目录必须由受控上层提供。
 #[no_mangle]
-pub unsafe extern "C" fn amcl_hdc_core_start(root: *const c_char) -> i32 {
+pub unsafe extern "C" fn cmcl_hdc_core_start(root: *const c_char) -> i32 {
     let root = match text(root) { Ok(root) => root, Err(_) => return -1 };
     if STARTED.load(Ordering::Acquire) {
         let port = PORT.load(Ordering::Acquire);
@@ -79,9 +79,9 @@ pub unsafe extern "C" fn amcl_hdc_core_start(root: *const c_char) -> i32 {
     -5
 }
 
-/// 停止仅属于AMCL的运行时，不关闭系统daemon或其他调试会话。调用方必须等在途命令完成。
+/// 停止仅属于CMCL的运行时，不关闭系统daemon或其他调试会话。调用方必须等在途命令完成。
 #[no_mangle]
-pub extern "C" fn amcl_hdc_core_stop() -> i32 {
+pub extern "C" fn cmcl_hdc_core_stop() -> i32 {
     if !STARTED.load(Ordering::Acquire) { return 0; }
     STOP.get_or_init(tokio::sync::Notify::new).notify_one();
     for _ in 0..150 {
@@ -94,7 +94,7 @@ pub extern "C" fn amcl_hdc_core_stop() -> i32 {
 /// 枫源 V2 顺序模平方，在 NAPI 后台 worker 中执行。固定 384 字节输入输出，次数与时间有界。
 /// 不涉及 RSA 私钥或签名；输入为公开工作量挑战，绝不使用陷门跳过要求的顺序计算。
 #[no_mangle]
-pub unsafe extern "C" fn amcl_hdc_core_pow(modulus: *const c_char, base: *const c_char, iterations: i32,
+pub unsafe extern "C" fn cmcl_hdc_core_pow(modulus: *const c_char, base: *const c_char, iterations: i32,
                                          output: *mut c_char, capacity: usize, generation: u64) -> i32 {
     if output.is_null() || capacity < 769 || !(1..=1_000_000).contains(&iterations) { return -1; }
     let n_text = match text(modulus) { Ok(s) if s.len() == 768 && s.bytes().all(|c| c.is_ascii_hexdigit()) => s, _ => return -2 };
@@ -123,26 +123,26 @@ mod pow_tests {
     fn fixed_width_solution_and_cancellation() {
         let modulus = CString::new(format!("{:0>768}", "11")).unwrap();
         let base = CString::new(format!("{:0>768}", "3")).unwrap();
-        let generation = amcl_hdc_core_next_pow();
+        let generation = cmcl_hdc_core_next_pow();
         let mut output = [0i8; 769];
-        assert_eq!(unsafe { amcl_hdc_core_pow(modulus.as_ptr(), base.as_ptr(), 3, output.as_mut_ptr(), output.len(), generation) }, 0);
+        assert_eq!(unsafe { cmcl_hdc_core_pow(modulus.as_ptr(), base.as_ptr(), 3, output.as_mut_ptr(), output.len(), generation) }, 0);
         let value = unsafe { CStr::from_ptr(output.as_ptr()) }.to_str().unwrap();
         assert_eq!(value, format!("{:0>768}", "10"));
-        amcl_hdc_core_next_pow();
-        assert_eq!(unsafe { amcl_hdc_core_pow(modulus.as_ptr(), base.as_ptr(), 3, output.as_mut_ptr(), output.len(), generation) }, -5);
-        assert_eq!(unsafe { amcl_hdc_core_pow(modulus.as_ptr(), base.as_ptr(), 0, output.as_mut_ptr(), output.len(), generation) }, -1);
+        cmcl_hdc_core_next_pow();
+        assert_eq!(unsafe { cmcl_hdc_core_pow(modulus.as_ptr(), base.as_ptr(), 3, output.as_mut_ptr(), output.len(), generation) }, -5);
+        assert_eq!(unsafe { cmcl_hdc_core_pow(modulus.as_ptr(), base.as_ptr(), 0, output.as_mut_ptr(), output.len(), generation) }, -1);
     }
 }
 
 /// 完整客户端执行。上层只构造固定更新操作；参数用制表符分隔，拒绝开启另一个host。
 #[no_mangle]
-pub unsafe extern "C" fn amcl_hdc_core_command(arguments: *const c_char) -> i32 {
+pub unsafe extern "C" fn cmcl_hdc_core_command(arguments: *const c_char) -> i32 {
     execute_command(arguments, None)
 }
 
 /// 查询结果只写到调用方给出的应用私有文件，不把UDID等内容输出到日志或JS结果。
 #[no_mangle]
-pub unsafe extern "C" fn amcl_hdc_core_command_to_file(arguments: *const c_char, output_path: *const c_char) -> i32 {
+pub unsafe extern "C" fn cmcl_hdc_core_command_to_file(arguments: *const c_char, output_path: *const c_char) -> i32 {
     let path = match text(output_path) { Ok(path) if !path.is_empty() => path, _ => return -9 };
     execute_command(arguments, Some(path))
 }

@@ -6,21 +6,21 @@
 #include <cstring>
 #include <string>
 // 此测试只观察生产窗口/TLS/呈现顺序；时钟分布与故障总线有独立生产核心测试。
-int amclGraphicsObservationEnabledV1() { return 1; }
-void amclGraphicsSwapV1(const char*, uint64_t, int, uint32_t) {}
+int cmclGraphicsObservationEnabledV1() { return 1; }
+void cmclGraphicsSwapV1(const char*, uint64_t, int, uint32_t) {}
 // 故障接收端只记录交付事实，不能由测试桩替生产函数设置窗口关闭或清理资源。
 static int fatalReports=0, restartRequests=0;
 static uint32_t fatalError=0;
-void amclGraphicsFatalV1(const char*, uint32_t error, uint64_t) {++fatalReports;fatalError=error;}
+void cmclGraphicsFatalV1(const char*, uint32_t error, uint64_t) {++fatalReports;fatalError=error;}
 // 生产代码经已登记环境槽位原位置重启标记（I27-05），不再 setenv；桩只记录“请求过重启”这一事实。
 void requestRendererProcessRestart(const char*) {++restartRequests;}
 // 只模拟既有重启标记；生产重启检查函数仍逐字抽取，不以测试自己的判断替代。
 char* TestGetenv(const char* name) {
-    return std::strcmp(name,"AMCL_RENDERER_REQUIRES_PROCESS_RESTART")==0 && restartRequests
+    return std::strcmp(name,"CMCL_RENDERER_REQUIRES_PROCESS_RESTART")==0 && restartRequests
         ? const_cast<char*>("1") : nullptr;
 }
 // 抽取的生产函数若重新引入 setenv，这个无定义的名字会让编译失败，而不是悄悄计数通过。
-#define setenv AMCL_TEST_FORBIDDEN_SETENV
+#define setenv CMCL_TEST_FORBIDDEN_SETENV
 #define getenv TestGetenv
 using EGLDisplay=void*; using EGLSurface=void*; using EGLContext=void*; using EGLBoolean=int; using EGLint=int; using EGLenum=int;
 #define EGL_NO_DISPLAY nullptr
@@ -44,8 +44,8 @@ using EGLDisplay=void*; using EGLSurface=void*; using EGLContext=void*; using EG
 #define OH_LOG_INFO(...) ((void)0)
 #define OH_LOG_WARN(...) ((void)0)
 #define OH_LOG_ERROR(...) ((void)0)
-#define AMCL_EXTERNAL_LOG_W(...) ((void)0)
-#define AMCL_EXTERNAL_LOG_E(...) ((void)0)
+#define CMCL_EXTERNAL_LOG_W(...) ((void)0)
+#define CMCL_EXTERNAL_LOG_E(...) ((void)0)
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#x); return 1; } } while(0)
 // 本夹具只观察GLFW跨入几何owner的调用，完整几何事务由backend-session回归验证。
 struct GeometryOwnerFixture {
@@ -83,7 +83,7 @@ static bool failBind=false, failInterval=false, consumeErrorInCallback=false;
 static bool deferredSwap=false;
 static bool drawableQueryOk=true;
 static uint64_t actualPresentSequence=0;
-int amclGraphicsReadPresentSequenceV1(uint64_t* out){*out=actualPresentSequence;return mobileGl?1:0;}
+int cmclGraphicsReadPresentSequenceV1(uint64_t* out){*out=actualPresentSequence;return mobileGl?1:0;}
 static int recordedPresents=0, observedPresents=0, inputPresents=0;
 static uint64_t presentedInputWindow=0,presentedInputGeneration=0;
 static EGLContext driverContext=nullptr;
@@ -118,11 +118,11 @@ void inputBridge_notifyFramePresentedForTargetV1(uint64_t window,uint64_t genera
     ++inputPresents;presentedInputWindow=window;presentedInputGeneration=generation;
 }
 void observePresentedFrame(){++observedPresents;}
-void amcl_sampler_set_render_tid(int){}
-void amcl_sampler_start(){}
+void cmcl_sampler_set_render_tid(int){}
+void cmcl_sampler_start(){}
 // provider 类别是系统边界桩；生产 GLFW current/swap 函数仍从当前源码抽取。
-namespace amcl::desktop {bool NativeGlRequested(){return nativeGl;} bool UsesDesktopOpenGlContext(){return nativeGl || mobileGl;}}
-namespace amcl::ohos {void LeaveInteractiveRenderQoS(const char*){} void EnterInteractiveRenderQoS(const char*){}}
+namespace cmcl::desktop {bool NativeGlRequested(){return nativeGl;} bool UsesDesktopOpenGlContext(){return nativeGl || mobileGl;}}
+namespace cmcl::ohos {void LeaveInteractiveRenderQoS(const char*){} void EnterInteractiveRenderQoS(const char*){}}
 // 每个故障场景从独立驱动状态开始；不借上一个场景的 current、错误或终局报告制造阳性。
 void ResetFailureFixture(){
     driverOwner=0;driverContext=nullptr;driverSurface=nullptr;g_threadCurrentContext=nullptr;
@@ -285,7 +285,7 @@ int main(){
     CHECK(!g_threadCurrentContext && checked.contextOwnerTid==0);
     CHECK(glfwOHOS_MakeContextCurrentChecked(nullptr)==1);
     // 专用入口另外逐字抽取 create 的零分配前缀；完整 recipe 消费者无需额外函数桩。
-#ifdef AMCL_TEST_CREATE_PREFIX
+#ifdef CMCL_TEST_CREATE_PREFIX
     ResetFailureFixture();g_errorCallback=ReportError;
     CHECK(TestCreatePrefix()==1 && createTailCalls==1);
     restartRequests=1;

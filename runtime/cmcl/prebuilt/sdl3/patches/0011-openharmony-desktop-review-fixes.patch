@@ -1,4 +1,4 @@
-From: AMCL local adaptation
+From: CMCL local adaptation
 Subject: [PATCH] Keep native GL profiles, release thread owners and deliver visibility commands
 
 diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmony/SDL_openharmonyopengl.c
@@ -10,13 +10,13 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
  //   reporting an error of EGL_SUCCESS)
 +static bool OPENHARMONY_GLES_NativeGlRequired(void)
 +{
-+    const char *native_gl = SDL_getenv("AMCL_NATIVE_GL_ACTIVE");
++    const char *native_gl = SDL_getenv("CMCL_NATIVE_GL_ACTIVE");
 +    return native_gl && SDL_strcmp(native_gl, "1") == 0;
 +}
 +
  void OPENHARMONY_GLES_EnsureUsableProfile(SDL_VideoDevice *_this)
  {
--    const char *native_gl = SDL_getenv("AMCL_NATIVE_GL_ACTIVE");
+-    const char *native_gl = SDL_getenv("CMCL_NATIVE_GL_ACTIVE");
 -    if (native_gl && SDL_strcmp(native_gl,"1")==0) return;
 +    if (OPENHARMONY_GLES_NativeGlRequired()) return;
      if (!_this || !_this->egl_data) {
@@ -68,7 +68,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyopengl.c b/src/video/openharmo
 +    SDL_Window *previous_window = previous_id ? SDL_GetWindowFromID(previous_id) : NULL;
      if (previous_window && previous_window->internal && context &&
          previous_window->internal->surface_state == OPENHARMONY_SURFACE_READY &&
-         !previous_window->internal->amcl_surface_suspended &&
+         !previous_window->internal->cmcl_surface_suspended &&
          previous_window->internal->egl_surface != EGL_NO_SURFACE) {
 -        if (SDL_EGL_MakeCurrent(_this, previous_window->internal->egl_surface,
 -                                context)) {
@@ -212,9 +212,9 @@ diff --git a/src/video/openharmony/SDL_openharmonywindow.c b/src/video/openharmo
      data->shown = false;
      if (data->role == OPENHARMONY_WINDOW_PRESENTED) {
          if (SDL_GetMouseFocus() == window) {
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -3020,9 +3020,12 @@
      SDL_Window *previous = SDL_GL_GetCurrentWindow();
      if (previous && previous != window && previous->internal) {
@@ -229,7 +229,7 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
      _this->current_glwin = window;
      _this->current_glctx = context;
 @@ -3123,15 +3126,11 @@
-                 data->amcl_generation, published_generation,
+                 data->cmcl_generation, published_generation,
                  data->native_window);
 
 -    /* EGL surface surgery is owner-thread work.  A WindowData ownership mark
@@ -246,16 +246,16 @@ diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony
 +    if (data->is_current && data->owner_thread &&
 +        data->owner_thread != current_thread) {
          data->surface_state = OPENHARMONY_SURFACE_RECREATE_PENDING;
-         data->amcl_surface_suspended = true;
-         data->amcl_pending_generation = published_generation;
-diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL_amcldesktop.c
---- a/src/video/openharmony/SDL_amcldesktop.c
-+++ b/src/video/openharmony/SDL_amcldesktop.c
+         data->cmcl_surface_suspended = true;
+         data->cmcl_pending_generation = published_generation;
+diff --git a/src/video/openharmony/SDL_cmcldesktop.c b/src/video/openharmony/SDL_cmcldesktop.c
+--- a/src/video/openharmony/SDL_cmcldesktop.c
++++ b/src/video/openharmony/SDL_cmcldesktop.c
 @@ -7,6 +7,7 @@
  #include "../../events/SDL_dropevents_c.h"
  #include "SDL_openharmonywindow.h"
  #include "SDL_openharmonyvideo.h"
-+#include "SDL_openharmonyamcl.h"
++#include "SDL_openharmonycmcl.h"
  #include "../../events/SDL_windowevents_c.h"
  #include "../../events/SDL_displayevents_c.h"
  #include <SDL3/SDL_joystick.h>
@@ -271,21 +271,21 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
  static int fullscreen_status;
  static bool close_notified;
 @@ -48,6 +53,12 @@
-     const AmclDesktopHostV1 *api = DesktopHost();
+     const CmclDesktopHostV1 *api = DesktopHost();
      if (!api || !Presented(window)) return 0;
      const Uint64 sequence = api->submit(kind,a,b,c,d,text);
-+    if (kind == AMCL_DESKTOP_SHOW || kind == AMCL_DESKTOP_HIDE) {
++    if (kind == CMCL_DESKTOP_SHOW || kind == CMCL_DESKTOP_HIDE) {
 +        visibility_sequence = sequence;
 +        visibility_pending = true;
 +        visibility_window = window->id;
-+        visibility_shown = kind == AMCL_DESKTOP_SHOW;
++        visibility_shown = kind == CMCL_DESKTOP_SHOW;
 +    }
      if (!sequence) { SDL_SetError("Desktop window command rejected (kind=%d)",kind); return -1; }
-     if (kind == AMCL_DESKTOP_FULLSCREEN) { fullscreen_sequence=sequence; fullscreen_status=a?1:0; }
+     if (kind == CMCL_DESKTOP_FULLSCREEN) { fullscreen_sequence=sequence; fullscreen_status=a?1:0; }
      return 1;
 @@ -184,6 +195,20 @@
      SDL_Window *window=OPENHARMONY_GetPresentedWindow(device);if(!window)return;
-     AmclDesktopSnapshot f;api->snapshot(&f);
+     CmclDesktopSnapshot f;api->snapshot(&f);
      if(!f.active)return;
 +    if (visibility_pending && f.completed >= visibility_sequence) {
 +        visibility_pending = false;
@@ -295,7 +295,7 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
 +                SDL_SetError("System rejected window visibility transition (code=%d)", f.lastError);
 +                window->internal->shown = shown;
 +                SDL_SendWindowEvent(window, shown ? SDL_EVENT_WINDOW_SHOWN : SDL_EVENT_WINDOW_HIDDEN, 0, 0);
-+                OPENHARMONY_AMCL_UpdatePresentedForeground();
++                OPENHARMONY_CMCL_UpdatePresentedForeground();
 +                window = OPENHARMONY_GetPresentedWindow(device);
 +                if (!window) return;
 +            }
@@ -312,4 +312,4 @@ diff --git a/src/video/openharmony/SDL_amcldesktop.c b/src/video/openharmony/SDL
 +    SDL_zeroa(displays);SDL_zeroa(native_displays);fullscreen_sequence=0;visibility_sequence=0;visibility_pending=false;visibility_window=0;close_notified=false;
  }
  static int WaitDesktopEvents(SDL_VideoDevice *device, Sint64 timeoutNS) {
-     (void)device; const AmclDesktopHostV1 *api=DesktopHost();
+     (void)device; const CmclDesktopHostV1 *api=DesktopHost();

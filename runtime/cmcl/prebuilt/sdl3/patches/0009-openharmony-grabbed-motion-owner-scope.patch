@@ -1,7 +1,7 @@
-diff --git a/src/video/openharmony/SDL_openharmonyamcl.c b/src/video/openharmony/SDL_openharmonyamcl.c
+diff --git a/src/video/openharmony/SDL_openharmonycmcl.c b/src/video/openharmony/SDL_openharmonycmcl.c
 index 2c23e4c3d..ab8ce3265 100644
---- a/src/video/openharmony/SDL_openharmonyamcl.c
-+++ b/src/video/openharmony/SDL_openharmonyamcl.c
+--- a/src/video/openharmony/SDL_openharmonycmcl.c
++++ b/src/video/openharmony/SDL_openharmonycmcl.c
 @@ -677,6 +677,17 @@ static bool host_last_grabbing;
  static bool host_baseline_valid;
  static bool host_capture_requested;
@@ -27,7 +27,7 @@ index 2c23e4c3d..ab8ce3265 100644
 +        host_grabbed_motion_delivered = 0u;
 +        host_grabbed_motion_suppressed = 0u;
 +        host_typed_relative_seen = false;
-         host_relative_disable_authority = AMCL_RELATIVE_DISABLE_NONE;
+         host_relative_disable_authority = CMCL_RELATIVE_DISABLE_NONE;
          host_presented_active = false;
          host_deactivation_draining = false;
 @@ -1263,6 +1277,56 @@ static Uint8 OPENHARMONY_ButtonFromGlfwButton(int button)
@@ -53,10 +53,10 @@ index 2c23e4c3d..ab8ce3265 100644
 + *     produces no typed RELATIVE record at all.
 + *   · "pointer capture granted" -- true because the platform cursor lock
 + *     succeeds whenever the device merely *reports* a mouse capability
-+ *     (`InputDeviceMonitor: capability changed: mouse=1` → `AMCL_CURSOR_LOCK:
++ *     (`InputDeviceMonitor: capability changed: mouse=1` → `CMCL_CURSOR_LOCK:
 + *     cursor locked to window 89`), even with no mouse moving.  Device log:
 + *     `grabbed-motion site=typed-owner delivered=0 suppressed=8192` while the
-+ *     host kept producing look samples (`AMCL_INSRC looks touch=266`).
++ *     host kept producing look samples (`CMCL_INSRC looks touch=266`).
 + *
 + * Touch look never becomes a typed RELATIVE record: the host look funnel
 + * accumulates it and it exists only in the cursor snapshot.  So ownership must
@@ -146,7 +146,7 @@ index 2c23e4c3d..ab8ce3265 100644
 @@ -1832,9 +1911,15 @@ static void OPENHARMONY_PumpTypedEvents(OPENHARMONY_HostBridge *bridge)
              break;
  
-         case AMCL_BACKEND_EVENT_RELATIVE:
+         case CMCL_BACKEND_EVENT_RELATIVE:
 -            if (host_capture_requested && host_capture_active &&
 +            if (OPENHARMONY_TypedRelativeCaptureGranted() &&
                  SDL_GetRelativeMouseMode() &&

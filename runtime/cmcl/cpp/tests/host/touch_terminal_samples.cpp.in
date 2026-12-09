@@ -27,8 +27,8 @@ void reset() {
     schemaCancelGenerationLocked();ledger.releaseAll();edges.clear();axisPan=false;
     looks=scrolls=0;lookX=lookY=0;clockNs+=1000000000;
 }
-AmclCtrlEntry control(const char* id,int kind,int key=0) {
-    AmclCtrlEntry value{};std::strcpy(value.id,id);value.kind=kind;value.keyOrMouse=key;
+CmclCtrlEntry control(const char* id,int kind,int key=0) {
+    CmclCtrlEntry value{};std::strcpy(value.id,id);value.kind=kind;value.keyOrMouse=key;
     value.x=value.y=100;value.w=value.h=100;return value;
 }
 

@@ -1,5 +1,5 @@
 # =============================================================================
-# deps.lock — AMCL 第三方依赖精确锁
+# deps.lock — CMCL 第三方依赖精确锁
 # =============================================================================
 #
 # 替代了 deps.versions（保留作历史参考但不再被构建脚本读取）。
@@ -40,7 +40,7 @@
 #   * android_plugin_commit pins the plugin's 2.0.0 release commit; the plugin's
 #     MobileGlues gitlink must resolve to android_renderer_commit.
 #   * release_repo/release_tag identify the separate APK/release-index repository.
-#   * AMCL carries fourteen reviewable commits. The first six are
+#   * CMCL carries fourteen reviewable commits. The first six are
 #     build/embed/toolchain-only. The seventh adds ESSL 4.3.6 conformance for
 #     dynamically indexed fragment output arrays; the eighth keys the persisted
 #     translation cache on translator behaviour so that fix cannot be served a
@@ -49,12 +49,12 @@
 #     requested/effective immutable-storage contracts, generation-safe context
 #     and buffer ownership, selective causal frame statistics, an eight-slot
 #     indirect-command ring, explicit platform/provider identity, and a bounded
-#     upload-scheduler seam. The scheduler remains compile-time OFF in AMCL
+#     upload-scheduler seam. The scheduler remains compile-time OFF in CMCL
 #     shipping builds; it is not a second terrain staging implementation.
 #   * The tenth classifies glClientWaitSync by timeout/flags/result (frame
 #     statistics schema 4) so residual chunk-boundary waits are attributable;
-#     compiled out when AMCL_MG_FRAME_STATS is off. The eleventh adds opt-in
-#     present pacing consumed from AMCL_MG_FRAME_PACING_FPS at the shared
+#     compiled out when CMCL_MG_FRAME_STATS is off. The eleventh adds opt-in
+#     present pacing consumed from CMCL_MG_FRAME_PACING_FPS at the shared
 #     present boundary (0 = off; host publishes the value per launch and the
 #     effective value is echoed once per arm as [MG-PRESENT-PACING]).
 #   * The twelfth advertises GL_ARB_draw_indirect (GLES >= 3.1 passthrough)
@@ -63,7 +63,7 @@
 #     per-section fallback. At that commit GL_ARB_base_instance was still
 #     deliberately withheld (nonzero baseinstance was dropped by the draw
 #     family and would render wrong geometry).
-#     AMCL_MG_EXPOSE_INDIRECT_DRAW=0 is the A/B kill switch;
+#     CMCL_MG_EXPOSE_INDIRECT_DRAW=0 is the A/B kill switch;
 #     [MG-INDIRECT-DRAW] echoes the effective advertisement.
 #   * The thirteenth completes RenderPearl's indirect trio
 #     (nonZeroFirstInstance): GL_ARB_base_instance is advertised only when the
@@ -73,7 +73,7 @@
 #     command buffers were already passed through untouched, so their
 #     baseInstance field is honoured by the same native extension. Without
 #     the EXT nothing is advertised and behaviour is unchanged.
-#     AMCL_MG_EXPOSE_BASE_INSTANCE=0 is the A/B kill switch;
+#     CMCL_MG_EXPOSE_BASE_INSTANCE=0 is the A/B kill switch;
 #     [MG-BASE-INSTANCE] prints the probe verdict unconditionally.
 #   * The fourteenth adds a "force" state to that switch. Device probe showed
 #     Maleoon resolves all three EXT entry points while omitting
@@ -84,9 +84,9 @@
 #   * The old OHOS texture/depth patch is intentionally absent because 2.0 has
 #     the more complete upstream fix. No retired 1.3.5 Maleoon upload-policy
 #     patch is replayed; the active three-slot staging/slab/range-retirement
-#     workaround lives in AMCL's exact-hash Java compatibility layer.
+#     workaround lives in CMCL's exact-hash Java compatibility layer.
 #   * Runtime delta from Android defaults is explicit: ANGLE force-disabled
-#     because AMCL ships no ANGLE DSO; all other defaults remain native 2.0.
+#     because CMCL ships no ANGLE DSO; all other defaults remain native 2.0.
 #
 # Reproducibility gates require deps.lock commit == superproject gitlink == MG
 # HEAD、check-mg-pin规定的受审提交栈和完整差异面必须一致；不能只核版本字符串。
@@ -95,7 +95,7 @@
 [mobileglues]
 upstream               = https://github.com/MobileGL-Dev/MobileGlues.git
 repo                   = https://github.com/LZZLHY/MobileGlues.git
-branch                 = amcl/2.0-ohos
+branch                 = cmcl/2.0-ohos
 commit                 = 8b69f7fee6c11a46d325731f29ef6b5008da2878
 base_commit            = fbc4e412e353302607ba36489b2dd573b5becb25
 source_branch          = main
@@ -118,7 +118,7 @@ nested_xxhash_commit      = c2866db364b6ea3a11933e62235ddc166ba18565
 nested_ska_commit         = 21c1cec95abee1beef827e4a7c95f692875d9594
 # Planned immutable fork tag. It is intentionally not claimed as published;
 # `check-mg-pin.mjs --release` requires the remote tag to exist at this commit.
-fork_release_tag         = amcl/mobileglues-2.0.0-ohos-r3
+fork_release_tag         = cmcl/mobileglues-2.0.0-ohos-r3
 fork_release_tag_commit  = 8b69f7fee6c11a46d325731f29ef6b5008da2878
 
 # -----------------------------------------------------------------------------
@@ -128,18 +128,18 @@ fork_release_tag_commit  = 8b69f7fee6c11a46d325731f29ef6b5008da2878
 #       docs/guides/renderer-backend-governance.md（多后端层规范）+
 #       prebuilt/mobilegl/README.md（本依赖权威）
 # 源码位置: prebuilt/mobilegl/src（git submodule，gitlink 跟踪；⛔ 无 patches/ —— fork 模式，
-#   全部改动是 amcl/ohos 分支上可独立审阅、可回推上游的 commit，与 [mobileglues] 同模式）
+#   全部改动是 cmcl/ohos 分支上可独立审阅、可回推上游的 commit，与 [mobileglues] 同模式）
 # 产物: prebuilt/mobilegl/dist/libmobilegl.so（gitignored，build-mobilegl.ps1 复现；
 #   Phase 2b 集成时才部署进 entry/libs/arm64-v8a/）
 # 构建: prebuilt/mobilegl/build-mobilegl.ps1（OHOS SDK cmake+ninja+clang15，
 #   OHOS_STL=c++_static —— NEEDED 仅 libvulkan.so/libhilog_ndk.z.so/libc.so，无 libc++；
 #   LTO OFF；--exclude-libs,ALL 收敛导出面到 egl*/gl*）
-# 三处一致（check-mobilegl-pin.mjs）: 下方 commit == superproject gitlink == origin/amcl/ohos
+# 三处一致（check-mobilegl-pin.mjs）: 下方 commit == superproject gitlink == origin/cmcl/ohos
 # -----------------------------------------------------------------------------
 [mobilegl]
 upstream        = https://github.com/MobileGL-Dev/MobileGL.git
 repo            = https://github.com/LZZLHY/MobileGL.git
-branch          = amcl/ohos-hwc
+branch          = cmcl/ohos-hwc
 commit          = b8139cdd1240143e9a50410184d69635dc263d24
 base_commit     = 0d2fceab0eb0776b8e9c10903b50572579de8cc3
 source_tree     = 892decea68e4a75f9779e6af931e9ed9f5d1c633
@@ -181,7 +181,7 @@ version    = 3.4.2
 maven_base = https://repo1.maven.org/maven2/org/lwjgl
 modules    = lwjgl,lwjgl-glfw,lwjgl-opengl,lwjgl-stb,lwjgl-tinyfd,lwjgl-nanovg,lwjgl-openal,lwjgl-vulkan,lwjgl-egl,lwjgl-opengles,lwjgl-freetype,lwjgl-shaderc,lwjgl-spvc,lwjgl-vma,lwjgl-sdl,lwjgl-spng,lwjgl-jemalloc
 # 各 jar 的 SHA-256（2026-08-01 升级 3.4.2 时重新计算；运行 setup_deps.sh 时校验）。
-# 这些是 Maven Central 上游原始包的 hash；AMCL 后处理产物由独立 manifest 锁定。
+# 这些是 Maven Central 上游原始包的 hash；CMCL 后处理产物由独立 manifest 锁定。
 # MC 26.3 要求 LWJGL 3.4.2 的 SDL 绑定；现代槽位整体替换，不与 3.4.1 混装。
 # 注：lwjgl-glfw.jar 用上游原版 lwjgl-glfw-3.4.2.jar 作 baseline（方案 B：保留上游 GLFW.class，
 #     仅由 build-prebuilt-jars.mjs 注入我们的 CallbackBridge/GLFWWindowProperties 桥接类）。
@@ -232,7 +232,7 @@ hap_sha256 = 12026c1f4170e46db2234639ee695dfd2d49fee3e1ec385d07af6755af1ec21c
 # 2026-05-19 v6: 从 PojavLauncherTeam fork 切到官方 release tag（fork 的 Version.class 是
 #         3.3.2-snapshot，sodium 检查失败）。
 # 编译方式: docker exec ohos-debug env LWJGL_TAG=3.4.2 LIBFFI_VERSION=3.7.1 bash /host-docker/build_lwjgl_ohos.sh
-# 产物: prebuilt/lwjgl3/natives/*.so（P7 后从 amcl-prebuilts Release 拉，先暂留 git）
+# 产物: prebuilt/lwjgl3/natives/*.so（P7 后从 cmcl-prebuilts Release 拉，先暂留 git）
 # -----------------------------------------------------------------------------
 [lwjgl-natives]
 upstream = https://github.com/LWJGL/lwjgl3.git
@@ -308,7 +308,7 @@ source   = https://dyncall.org/r1.0/dyncall-1.0.tar.gz
 # [gl4es] — Holy GL4ES（gl4es fork）OHOS aarch64/musl 移植：老 MC（1.7–1.16.5）固定管线渲染器
 # MobileGlues 只做现代管线（1.17+）；MC 1.13–1.16.5 用固定管线 GL（glAlphaFunc/matrix stack/
 # immediate mode）→ 需 gl4es 这类"OpenGL 1.x/2.x on GLES"翻译层。全端（Pojav/FCL/Amethyst）
-# 均 fork gl4es；AMCL 同模式维护 OHOS 分支。详见 docs/adaptation/OLD_MC_RENDERER_PLAN.md。
+# 均 fork gl4es；CMCL 同模式维护 OHOS 分支。详见 docs/adaptation/OLD_MC_RENDERER_PLAN.md。
 # 编译: docker exec ohos-debug bash /build/build_gl4es_ohos.sh（CMake + OHOS clang/musl，NOX11）。
 # 产物: entry/libs/arm64-v8a/libgl4es.so（GL 符号翻译到 GLES；老 MC 经 org.lwjgl.opengl.libname 路由）。
 # OHOS 补丁见 prebuilt/gl4es/patches/series（随真机适配增补）。
@@ -502,7 +502,7 @@ libglapi_sha256   = (已废弃：shared-glapi=disabled 后 glapi 静态链入 li
 # [sdl3-native] — SDL3 的 OpenHarmony 移植
 #
 # 为什么需要: MC 26.3+ 把窗口/输入层从 GLFW 换成了 SDL3（LWJGL 的 org.lwjgl.sdl 绑定）。
-#   没有 libSDL3.so，26.3+ 在 AMCL 上根本起不来。
+#   没有 libSDL3.so，26.3+ 在 CMCL 上根本起不来。
 # 与其它依赖的不同: 上游没有任何 OHOS 支持（`git grep openharmony upstream/main` 为空），
 #   也没有 release tag 可 pin，所以用 repo + branch + commit + base_commit 定位。
 #
@@ -516,7 +516,7 @@ libglapi_sha256   = (已废弃：shared-glapi=disabled 后 glapi 静态链入 li
 # 换的理由（**不是**"因为它一定会进上游"，那个预测不可靠 —— 他那个 fork 自述是
 #   experimental，抽查 5 个历史实验特性全部没进上游）。真正站得住的理由是
 #   **这个选择对"它是否进上游"不敏感**:
-#     · 若它进上游 → 我们的 AMCL 专有 patch 直接平移，零损失
+#     · 若它进上游 → 我们的 CMCL 专有 patch 直接平移，零损失
 #     · 若它烂尾   → 我们手上仍是一个 365/365 符号覆盖、双机真机验证过、零警告的
 #                    实现，且已完整掌握其代码；此时我们是最自然的接手人
 #   而自己重写在两种走向下都要付出全部工作量，且一旦上游合了他的版本就整体作废。
@@ -547,7 +547,7 @@ libglapi_sha256   = (已废弃：shared-glapi=disabled 后 glapi 静态链入 li
 #   两个开关都是必须的:
 #     · CMAKE_PLATFORM_NO_VERSIONED_SONAME=ON —— 否则 SDL 根 CMakeLists.txt 会对
 #       UNIX（非 Android/Cygwin）设 VERSION/SOVERSION，产出 SONAME=libSDL3.so.0，
-#       而 AMCL 平铺部署 .so、由 HarmonyOS linker namespace 按确切文件名加载。
+#       而 CMCL 平铺部署 .so、由 HarmonyOS linker namespace 按确切文件名加载。
 #     · SDL_REVISION=… —— 我们在 git worktree 里构建，SDL 的
 #       git_describe() 拿不到版本，会退化成 "SDL-3.5.0--128-NOTFOUND"，
 #       使产物失去"由该 commit 编出"的可追溯凭据（CI 也会因此判失败）。
@@ -570,7 +570,7 @@ libglapi_sha256   = (已废弃：shared-glapi=disabled 后 glapi 静态链入 li
 # 规划: docs/adaptation/SDL3_MIGRATION_PLAN.md；施工记录: docs/adaptation/SDL3_PORT_WORKLOG.md
 # ✅ C2 关卡已在本基线真机复验（2026-07-31 23:53，平板 59JYD25815201311，连跑两次一致）:
 #    A (dlsym libglfw glGetError) == C (SDL_GL_GetProcAddress) == 0x5a37193d1c，
-#    driver=**openharmony**（icculus 后端在 AMCL 进程里正常起来），另抽查 6 个 gl 符号 6/6 同址；
+#    driver=**openharmony**（icculus 后端在 CMCL 进程里正常起来），另抽查 6 个 gl 符号 6/6 同址；
 #    对照组 B (系统 GLES) = 0x5a16c62a18 不等于 A ⇒ MC 的 glGetError 硬校验会通过。
 #    ⚠️ 前提：探针在 SDL_Init 之前调了 SDL_SetMainReady()。不调则 4 个 driver 全部失败
 #    （报 "Application didn't initialize properly"，与 driver 名无关）—— 见 §C1.1。
@@ -602,7 +602,7 @@ hap_sha256      = d48d772c9cb9f1b2d34a415c2646b2b9ead601ffd4043a5bd5459eb53b3a7b
 #
 #   2026-09-02 Gate D typed TextInputSession（commit 仍是 e293db30d，新增 0006）：
 #     SDL 保持 64B/version=1 backend envelope；文本 session/commit/editing/candidates/
-#     selection 使用独立 AMCLBETV owned-packet descriptor。SDL 在 pump 线程 read/copy/release
+#     selection 使用独立 CMCLBETV owned-packet descriptor。SDL 在 pump 线程 read/copy/release
 #     blob，COMMIT→SDL_SendKeyboardText，EDITING→SDL_SendEditingText，候选页元数据不丢失地
 #     记录降级，SDL 无 standalone selection 则具名计数；END/ABORT 清预编辑。0005 同时修复
 #     UNKNOWN pointer class 的 generic 接受与 OpenHarmony Pointer 命名，避免伪装成 Mouse。
@@ -626,7 +626,7 @@ hap_sha256      = d48d772c9cb9f1b2d34a415c2646b2b9ead601ffd4043a5bd5459eb53b3a7b
 #
 #   2026-08-27 渲染分辨率缩放的几何一致性修复（commit 仍是 e293db30d，变的是 patches/ 的内容）：
 #     旧 sha256 = 93c2bb9f03f30b6bd9f5f0bab036d570b5867e18690b9771163a370ee0c8d6be（2,147,912 B）
-#     宿主以 -Damcl.render.scale 缩小 buffer 几何后，MC 26.3 点击系统性偏左上（系数=scale）。
+#     宿主以 -Dcmcl.render.scale 缩小 buffer 几何后，MC 26.3 点击系统性偏左上（系数=scale）。
 #     机制（真机+字节码核实）：MC 的 cursor→GUI 用 screenWidth（来自启动参数 --width=物理尺寸）
 #     除鼠标坐标（scaled 域）；SDL 侧 CreateWindow 静默改写 window->w/h = 注入尺寸导致后续一切
 #     RESIZED 重播全被 core 去重（SDL_windowevents.c 尺寸相同不投递），MC 永远学不到真实几何。
@@ -639,7 +639,7 @@ hap_sha256      = d48d772c9cb9f1b2d34a415c2646b2b9ead601ffd4043a5bd5459eb53b3a7b
 #
 #   2026-08-26 触控时序修复（commit 仍是 e293db30d，变的是 patches/ 的内容）：
 #     旧 sha256 = 0b06f2df2af126a97872e10453a1cfc2976ae7b495ff3a4282313af8a7f0fc15（2,144,072 B）
-#     `AMCLSDLV` 升到 v2，增加 SDL consumer lifecycle 与 accepted-present 通知。MENU_POINTER
+#     `CMCLSDLV` 升到 v2，增加 SDL consumer lifecycle 与 accepted-present 通知。MENU_POINTER
 #     DOWN 只先提交绝对坐标；SDL pump 在 ring drain 后重采样并投递 MOTION，成功 present 后的
 #     下一轮才允许 PRESS。这样一次 tap 不再先点旧坐标，同时保留旧 GLFW 修复要求的
 #     movement-consumption barrier，避免关闭菜单后把菜单位移解释成相机旋转。
@@ -654,28 +654,28 @@ hap_sha256      = d48d772c9cb9f1b2d34a415c2646b2b9ead601ffd4043a5bd5459eb53b3a7b
 #        （core 提交在路由分叉之前、无条件）。**已改为两条都 drain**，由宿主的
 #        UNAVAILABLE 返回值闸住重复投递。不要回退到那一版。
 #     新产物含**输入侧的架构迁移**（计划 §100）：SDL 不再翻第二次。
-#       新增对宿主第二条通道 `AMCL_BACKEND_INPUT_BRIDGE`（"AMCLBEIV:1:next,setActive"）的解析，
+#       新增对宿主第二条通道 `CMCL_BACKEND_INPUT_BRIDGE`（"CMCLBEIV:1:next,setActive"）的解析，
 #       事件到手已经是 `SDL_Scancode` / `SDL_BUTTON_*`，因此 `OPENHARMONY_ScancodeFromGlfwKey`
 #       与 `OPENHARMONY_ButtonFromGlfwButton` 在该路径上**不再被调用**（两函数保留，是旧通道的
 #       fallback —— 宿主更老时仍走它）。同时拿到了旧通道结构上装不下的字段：真实
 #       hardware scan code（当 SDL 的 rawcode）、core 时间戳（当 SDL 事件时间戳）、
 #       浮点滚轮（不再被分格成整数）、以及 `lockState`（`SDL_GetModState` 需要的平台锁存快照）。
 #     ⚠️ 两条通道**永不同时 drain**：它们是同一份宿主状态上的两个独立读游标，同时读会互相
-#       偷走对方需要的边沿，留下没有 release 的按住键。选择在 `OPENHARMONY_AMCL_PumpEvents`
+#       偷走对方需要的边沿，留下没有 release 的按住键。选择在 `OPENHARMONY_CMCL_PumpEvents`
 #       里二选一，判据是 typed 通道是否解析成功。
 #     ⚠️ 光标与 grab **仍走旧访问器**（`getCursorSnapshot` / `setGrabState` / `isGrabbing` /
 #       `setLookCursor`）：宿主的 look 漏斗是累计视角量与菜单光标的唯一真相源，再开一个源会
 #       让它们与 grab 标志失同步。
-#     镜像结构 `AMCL_BackendInputEvent` 由 `SDL_COMPILE_TIME_ASSERT(sizeof == 64)` 与宿主侧
+#     镜像结构 `CMCL_BackendInputEvent` 由 `SDL_COMPILE_TIME_ASSERT(sizeof == 64)` 与宿主侧
 #       同名 static_assert 两边钉住 —— 布局漂移必须编译失败，而不是把邻接字段读成键码。
 #   ⚠️ 该 sha256 是「commit + patches/ 全部应用后」编出的产物，与 gl4es / mesa-zink 同一约定。
 #   未应用 patch 的裸 commit 产物 sha256 = 54be00a6ec3851b7a8a68fa0d2795f84fd4a2229167ffca5af000445f528885f（2,134,056 B），
-#   仅作对照，不是 AMCL 使用的那份。version_string 不受 patch 影响（SDL_REVISION 是构建期传入的）。
+#   仅作对照，不是 CMCL 使用的那份。version_string 不受 patch 影响（SDL_REVISION 是构建期传入的）。
 #
 #   2026-08-02 产物更新（commit 未变，仍是 e293db30d —— 变的是 patches/ 的内容）：
 #     旧 sha256 = 332a397308cc0899dd28546ae323d1fbd8768285799b1209ebce5865ebef44b7（2,134,776 B）
 #       —— 只含「宿主注入 native window」那一项。
-#     新产物额外含：宿主驱动输入（SDL_openharmonyamcl.c，§C3.0 的输入侧所有权反转）+
+#     新产物额外含：宿主驱动输入（SDL_openharmonycmcl.c，§C3.0 的输入侧所有权反转）+
 #       三条基线缺陷修复（触摸/鼠标分发空指针、每帧鼠标调试日志、空壳回调澄清与 GetDisplayModes）。
 #       patch 文件同时改名以反映扩大后的范围，见 prebuilt/sdl3/patches/series。
 #     三道门禁已在该产物上复跑：abi PASS（0 breaking，函数签名差异 0）、
@@ -701,7 +701,7 @@ hap_sha256      = d48d772c9cb9f1b2d34a415c2646b2b9ead601ffd4043a5bd5459eb53b3a7b
 #          那会让 available 变真却永远收不到输入，比解析失败更糟。
 #          同时优先用宿主专为 SDL 维护的消费游标 inputBridge_sdlNextEvent（l2 仅作兜底）。
 
-# fallback（原基线，仍可用，产物已备份至 .tmp-sdl3/libSDL3.so.amcl-fork-34bb16660.bak）:
+# fallback（原基线，仍可用，产物已备份至 .tmp-sdl3/libSDL3.so.cmcl-fork-34bb16660.bak）:
 #   repo = https://github.com/LZZLHY/SDL.git   branch = ohos
 #   commit = 34bb16660cca5d9a6dba76f543b0f1c5c34421ae
 #   base_commit = 331e10c2a39c4ad086577af34f55492dca46afa8
@@ -712,19 +712,19 @@ hap_sha256      = d48d772c9cb9f1b2d34a415c2646b2b9ead601ffd4043a5bd5459eb53b3a7b
 #   Co-authored-by 记名；来源 libsdl-org/SDL#13152。
 #   重建脚本 scripts/rebuild-sdl3-ohos-history.mjs（可重跑）。
 
-# 当前为占位；P7 阶段构建脚本已就绪（.github/workflows/templates/amcl-prebuilts-build-*.yml +
-# scripts/deploy-amcl-prebuilts.sh），但实际仓库未创建。所有 _version 字段保持
+# 当前为占位；P7 阶段构建脚本已就绪（.github/workflows/templates/cmcl-prebuilts-build-*.yml +
+# scripts/deploy-cmcl-prebuilts.sh），但实际仓库未创建。所有 _version 字段保持
 # PENDING，setup_deps.sh 第 5 步会跳过下载并提示开发者用 docker/build_*.sh 自编。
 #
 # 启用方法：
 #   1. 创建 GitHub 仓 LZZLHY/amcl-prebuilts
-#   2. bash scripts/deploy-amcl-prebuilts.sh （把 4 个 build workflow 部署进去）
-#   3. 在 amcl-prebuilts 仓 Settings → Secrets 添加 OHOS_SYSROOT_URL
+#   2. bash scripts/deploy-cmcl-prebuilts.sh （把 4 个 build workflow 部署进去）
+#   3. 在 cmcl-prebuilts 仓 Settings → Secrets 添加 OHOS_SYSROOT_URL
 #   4. 触发各个 build-*.yml workflow_dispatch
 #   5. 把首次成功 release 的版本号 + sha256 填回本节
 #   6. setup_deps.sh 启用自动下载
 # -----------------------------------------------------------------------------
-[amcl-prebuilts]
+[cmcl-prebuilts]
 repo                  = LZZLHY/amcl-prebuilts
 curl_version          = PENDING
 curl_sha256           = PENDING

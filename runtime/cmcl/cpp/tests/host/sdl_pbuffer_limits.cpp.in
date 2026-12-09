@@ -33,11 +33,11 @@ struct SDL_WindowData {
     bool is_current=false,construction_committed=false;
     int has_swap_interval=0,swap_interval=0;
     // 对齐现役私有窗口状态；失败节点由生产保留链拥有，fixture 只模拟进程结束时释放。
-    EGLSurface amcl_auxiliary_candidate=EGL_NO_SURFACE,amcl_auxiliary_current_surface=EGL_NO_SURFACE;
-    bool amcl_auxiliary_retained=false;
-    SDL_WindowData* amcl_auxiliary_retained_next=nullptr;
-    EGLint amcl_auxiliary_first_error=EGL_SUCCESS;
-    char amcl_auxiliary_first_stage[64]{},amcl_auxiliary_first_text[256]{};
+    EGLSurface cmcl_auxiliary_candidate=EGL_NO_SURFACE,cmcl_auxiliary_current_surface=EGL_NO_SURFACE;
+    bool cmcl_auxiliary_retained=false;
+    SDL_WindowData* cmcl_auxiliary_retained_next=nullptr;
+    EGLint cmcl_auxiliary_first_error=EGL_SUCCESS;
+    char cmcl_auxiliary_first_stage[64]{},cmcl_auxiliary_first_text[256]{};
 };
 struct SDL_Window {unsigned id=1;int w=320,h=480;SDL_WindowData* internal=nullptr;};
 struct SDL_VideoData {int pinned_egl_config_id=2,auxiliary_window_count=0,auxiliary_create_ok=0;
@@ -55,7 +55,7 @@ struct EglData {
 struct SDL_VideoDevice {EglData* egl_data;SDL_VideoData* internal;};
 struct Size {int width,height;};
 std::map<EGLSurface,Size> surfaces;
-AmclGraphicsRuntimeV1 runtime{};
+CmclGraphicsRuntimeV1 runtime{};
 bool required=true,available=true,allocationFails=false,queryFails=false,clamped=false,bindFails=false,replayFails=false;
 bool restoreFails=false,destroyOnFatal=false;
 EGLint bindError=EGL_BAD_MATCH,intervalError=EGL_BAD_MATCH;
@@ -74,8 +74,8 @@ std::string error;
 SDL_Window* currentWindow=nullptr;
 EGLSurface currentSurface=EGL_NO_SURFACE;
 EGLint lastError=EGL_SUCCESS;
-bool AMCL_GraphicsRuntimeRequired(){return required;}
-const AmclGraphicsRuntimeV1* AMCL_GraphicsRuntime(){return available?&runtime:nullptr;}
+bool CMCL_GraphicsRuntimeRequired(){return required;}
+const CmclGraphicsRuntimeV1* CMCL_GraphicsRuntime(){return available?&runtime:nullptr;}
 bool SDL_SetError(const char* format,...) {
     char text[512];va_list args;va_start(args,format);std::vsnprintf(text,sizeof(text),format,args);va_end(args);error=text;return false;
 }
@@ -170,10 +170,10 @@ void Reset(const char* profile="nativegl") {
 void CloseFixture(SDL_VideoDevice* device,SDL_Window& window) {
     if(OPENHARMONY_retained_auxiliary){
         // 终局策略是保留到进程退出；这里模拟退出，不能把 fixture 释放误算成产品退休成功。
-        auto* retained=OPENHARMONY_retained_auxiliary;OPENHARMONY_retained_auxiliary=retained->amcl_auxiliary_retained_next;
-        CHECK(retained->amcl_auxiliary_retained);
+        auto* retained=OPENHARMONY_retained_auxiliary;OPENHARMONY_retained_auxiliary=retained->cmcl_auxiliary_retained_next;
+        CHECK(retained->cmcl_auxiliary_retained);
         if(retained->egl_surface)SDL_EGL_DestroySurface(device,retained->egl_surface);
-        if(retained->amcl_auxiliary_candidate)SDL_EGL_DestroySurface(device,retained->amcl_auxiliary_candidate);
+        if(retained->cmcl_auxiliary_candidate)SDL_EGL_DestroySurface(device,retained->cmcl_auxiliary_candidate);
         SDL_free(retained);window.internal=nullptr;return;
     }
     SDL_EGL_DestroySurface(device,window.internal->egl_surface);SDL_free(window.internal);window.internal=nullptr;
@@ -243,10 +243,10 @@ int main(){
         if(variant==4){replayFails=true;intervalError=EGL_CONTEXT_LOST;}
         if(variant==5){bindFails=true;destroyFailure=reinterpret_cast<EGLSurface>(serial+1);destroyOnFatal=true;}
         CHECK(!OPENHARMONY_ApplyPendingAuxiliaryResize(&device,&resized,SDL_GL_GetCurrentContext()));
-        CHECK(video.renderer_fatal && data->amcl_auxiliary_retained && OPENHARMONY_retained_auxiliary==data);
-        CHECK(data->egl_surface==old && data->amcl_auxiliary_candidate && surfaces.size()==2);
+        CHECK(video.renderer_fatal && data->cmcl_auxiliary_retained && OPENHARMONY_retained_auxiliary==data);
+        CHECK(data->egl_surface==old && data->cmcl_auxiliary_candidate && surfaces.size()==2);
         CHECK(data->surface_width==320 && data->surface_height==480 && events==0);
-        CHECK(data->amcl_auxiliary_current_surface==currentSurface);
+        CHECK(data->cmcl_auxiliary_current_surface==currentSurface);
         if(variant==0 || variant==1)CHECK(fatalCode==EGL_BAD_SURFACE && fatalStage=="auxiliary-old-retire");
         if(variant==2)CHECK(fatalCode==0 && fatalStage=="auxiliary-resize-validation");
         if(variant==3 || variant==4)CHECK(fatalCode==EGL_CONTEXT_LOST);
