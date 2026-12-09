@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "cmcl_runtime_compat",
+  "version": "1.2.0",
+  "name": "CMCL Runtime Compatibility",
+  "environment": "client",
+  "description": "Scoped compatibility for client initialization, verified Create Fly buffers and native PLAY packet thread ownership.",
+  "mixins": ["cmcl-runtime-compat.mixins.json"],
+  "depends": {"fabricloader": ">=0.16.0", "minecraft": ["=1.21.11", "=26.2"], "java": ">=21"}
+}

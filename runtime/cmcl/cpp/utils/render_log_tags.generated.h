@@ -1,0 +1,26 @@
+#pragma once
+// 由 scripts/generate-log-domain-tags.mjs 生成；修改 config/log-domains.json。
+static constexpr const char* CMCL_RENDER_LOG_TAGS[] = {
+    "CMCL_FRAME_RATE",
+    "CMCL_MG_BENCH",
+    "CMCL_NATIVE_WINDOW",
+    "CMCL_RENDER_QOS",
+    "CMCL_VULKAN_WSI",
+    "DesktopRenderDiagnostic",
+    "GLFW_CB",
+    "GLFW_COMPAT",
+    "GLFW_EGL",
+    "GLFW_VK",
+    "GraphicsCapability",
+    "GraphicsHistory",
+    "MG_CONFIG",
+    "MG_DEPTH_RANGE_PROBE",
+    "MG_RENDER_PROBE",
+    "RenderPage",
+    "RendererSettings",
+    "VK_PROBE",
+    "VK_RENDER",
+    "VulkanCapability",
+    "VulkanPage",
+    "XCOMPONENT",
+};
