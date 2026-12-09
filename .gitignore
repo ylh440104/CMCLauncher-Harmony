@@ -9,4 +9,4 @@ entry/oh_modules/
 *.hap.unsigned
 local.properties
 .idea/
-.DS_Store
+.DS_Storenode_modules/

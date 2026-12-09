@@ -12,6 +12,18 @@
             "useNormalizedOHMUrl": true
           }
         }
+      },
+      {
+        "name": "ohos",
+        "compileSdkVersion": 12,
+        "compatibleSdkVersion": 12,
+        "runtimeOS": "OpenHarmony",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
       }
     ],
     "buildModeSet": [
@@ -31,7 +43,8 @@
         {
           "name": "default",
           "applyToProducts": [
-            "default"
+            "default",
+            "ohos"
           ]
         }
       ]

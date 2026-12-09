@@ -1,0 +1,61 @@
+name: HarmonyOS build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache OpenHarmony SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/hosdk
+          key: ohos-sdk-5.0.0.71
+
+      - name: Download OpenHarmony SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdkzip" "$RUNNER_TEMP/hosdk/12"
+          curl -L --retry 5 --retry-delay 5 \
+            -o "$RUNNER_TEMP/sdk.tar.gz" \
+            "https://repo.huaweicloud.com/openharmony/os/5.0.0-Release/ohos-sdk-windows_linux-public.tar.gz"
+          tar xzf "$RUNNER_TEMP/sdk.tar.gz" -C "$RUNNER_TEMP/sdkzip"
+          for name in ets js native toolchains previewer; do
+            unzip -q "$RUNNER_TEMP/sdkzip/linux/${name}-linux-x64-5.0.0.71-Release.zip" -d "$RUNNER_TEMP/hosdk/12"
+          done
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install hvigor
+        run: |
+          npm install -g @ohos/hvigor@5.19.8 @ohos/hvigor-ohos-plugin@5.19.8 \
+            --registry=https://repo.harmonyos.com/npm/
+
+      - name: Build HAP
+        env:
+          DEVECO_SDK_HOME: ${{ runner.temp }}/hosdk
+          OHOS_BASE_SDK_HOME: ${{ runner.temp }}/hosdk
+          NODE_PATH: ${{ env.npm_config_prefix }}/lib/node_modules
+        run: |
+          export NODE_PATH="$(npm root -g)"
+          node "$(npm root -g)/@ohos/hvigor/bin/hvigor.js" assembleHap \
+            --mode module -p product=ohos --no-daemon
+
+      - name: Upload HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: cmclauncher-harmony-hap
+          path: |
+            entry/build/**/*.hap
+            entry/build/**/*.app
+          if-no-files-found: warn
