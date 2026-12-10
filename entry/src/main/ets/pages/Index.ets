@@ -13,6 +13,7 @@ import {
   loadInstances,
   loadSelected,
   loadSettings,
+  saveAccount,
   saveInstances,
   saveSelected,
   saveSettings
@@ -21,6 +22,8 @@ import { fetchVersions } from '../service/VersionService';
 import { installVersion } from '../service/InstallService';
 import { buildLaunchPlan } from '../service/LaunchPlan';
 import { launchGame, runtimeVersion } from '../service/RuntimeBridge';
+import { AccountDialog } from './AccountDialog';
+import { ModsTab } from './ModsTab';
 
 const RENDERER_OPTIONS: string[] = ['自动', 'MobileGlues', 'GL4ES', 'LTW'];
 const RENDERER_VALUES: string[] = ['auto', 'mobileglues', 'gl4es', 'ltw'];
@@ -40,6 +43,7 @@ struct Index {
   @State runtime: string = '';
   @State account: Account = { name: 'Player', uuid: '' };
   @State installStatus: string = '';
+  @State showAccount: boolean = false;
 
   private context: common.UIAbilityContext | null = null;
 
@@ -163,6 +167,32 @@ struct Index {
     }
   }
 
+  private currentGameVersion(): string {
+    for (let index = 0; index < this.instances.length; index++) {
+      if (this.instances[index].id === this.selectedId) {
+        return this.instances[index].gameVersion;
+      }
+    }
+    return '';
+  }
+  private currentLoader(): string {
+    for (let index = 0; index < this.instances.length; index++) {
+      if (this.instances[index].id === this.selectedId) {
+        return this.instances[index].loader;
+      }
+    }
+    return 'fabric';
+  }
+  private currentModsDir(): string {
+    if (this.selectedId.length === 0 || this.context === null) {
+      return '';
+    }
+    return this.context.filesDir + '/minecraft/versions/' + this.selectedId + '/mods';
+  }
+  private async openAccount(): Promise<void> {
+    this.account = await loadAccount();
+    this.showAccount = true;
+  }
   private async persistSettings(): Promise<void> {
     await saveSettings(this.settings);
     promptAction.showToast({ message: '设置已保存' });
@@ -256,6 +286,31 @@ struct Index {
           .width('100%')
         }
 
+        Row({ space: 10 }) {
+          Column({ space: 2 }) {
+            Text('账户')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+            Text(this.account.name)
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Button('切换')
+            .fontSize(13)
+            .height(34)
+            .backgroundColor($r('app.color.surface_high'))
+            .fontColor($r('app.color.brand'))
+            .onClick(() => {
+              this.openAccount();
+            })
+        }
+        .width('100%')
+        .padding(14)
+        .backgroundColor($r('app.color.surface'))
+        .borderRadius(14)
         Button(this.launching ? $r('app.string.launching') : $r('app.string.launch'))
           .width('100%')
           .height(52)
@@ -447,6 +502,7 @@ struct Index {
   }
 
   build() {
+    Stack() {
     Column() {
       this.header()
       Tabs({ barPosition: BarPosition.End, index: this.activeTab }) {
@@ -464,6 +520,10 @@ struct Index {
           this.settingsTab()
         }
         .tabBar($r('app.string.tab_settings'))
+        TabContent() {
+          ModsTab({ gameVersion: this.currentGameVersion(), loader: this.currentLoader(), modsDir: this.currentModsDir() })
+        }
+        .tabBar('资源')
       }
       .barHeight(56)
       .barMode(BarMode.Fixed)
@@ -475,5 +535,18 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor('#0F1115')
+    }
+    if (this.showAccount) {
+      Column() {
+        AccountDialog({ visible: $showAccount })
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor('#CC000000')
+      .justifyContent(FlexAlign.Center)
+    }
+    }
+    .width('100%')
+    .height('100%')
   }
 }

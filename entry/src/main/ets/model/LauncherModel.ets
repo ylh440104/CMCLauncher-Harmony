@@ -21,6 +21,10 @@ export interface Instance {
 export interface Account {
   name: string;
   uuid: string;
+  type?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  server?: string;
 }
 
 export interface Settings {

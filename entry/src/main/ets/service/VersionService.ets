@@ -1,7 +1,8 @@
 import { http } from '@kit.NetworkKit';
 import { GameVersion } from '../model/LauncherModel';
+import { manifestUrl } from './Mirror';
 
-const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
+
 
 interface RawVersion {
   id: string;
@@ -24,7 +25,7 @@ interface RawManifestLatest {
 export async function fetchVersions(): Promise<GameVersion[]> {
   const client = http.createHttp();
   try {
-    const response = await client.request(MANIFEST_URL, {
+    const response = await client.request(manifestUrl(), {
       method: http.RequestMethod.GET,
       expectDataType: http.HttpDataType.STRING,
       connectTimeout: 15000,

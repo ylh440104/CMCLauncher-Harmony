@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { http } from '@kit.NetworkKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { clientJarUrl, mirrorDownloadUrl, assetObjectUrl } from './Mirror';
 
 export interface InstallProgress {
   stage: string;
@@ -49,6 +50,13 @@ interface LibraryOs {
   name?: string;
 }
 
+interface AssetObject {
+  hash: string;
+  size: number;
+}
+interface AssetIndexFile {
+  objects?: Record<string, AssetObject>;
+}
 interface AssetIndexInfo {
   id: string;
   url: string;
@@ -188,7 +196,11 @@ export async function installVersion(
   let current = 0;
 
   onProgress({ stage: 'client', current: current, total: total, message: '下载客户端' });
-  await downloadTo(clientInfo.url, clientTarget);
+  try {
+    await downloadTo(clientJarUrl(versionId), clientTarget);
+  } catch (error) {
+    await downloadTo(clientInfo.url, clientTarget);
+  }
   current++;
 
   for (let index = 0; index < pending.length; index++) {
@@ -202,7 +214,7 @@ export async function installVersion(
       total: total,
       message: artifact.path as string
     });
-    await downloadTo(artifact.url, target);
+    await downloadTo(mirrorDownloadUrl(artifact.url), target);
     current++;
   }
 
@@ -211,7 +223,31 @@ export async function installVersion(
   await downloadTo(versionJson.assetIndex.url, indexTarget);
   current++;
 
-  onProgress({ stage: 'done', current: total, total: total, message: '安装完成' });
+  const indexText = fs.readTextSync(indexTarget);
+  const assetIndex = JSON.parse(indexText) as AssetIndexFile;
+  const objectsDir = join(assetsDir, 'objects');
+  const hashes: string[] = [];
+  if (assetIndex.objects !== undefined) {
+    const keys = Object.keys(assetIndex.objects);
+    for (let index = 0; index < keys.length; index++) {
+      hashes.push(assetIndex.objects[keys[index]].hash);
+    }
+  }
+  const assetTotal = current + hashes.length;
+  for (let index = 0; index < hashes.length; index += 8) {
+    const batch: Promise<void>[] = [];
+    for (let offset = index; offset < index + 8 && offset < hashes.length; offset++) {
+      const hash = hashes[offset];
+      const target = join(join(objectsDir, hash.substring(0, 2)), hash);
+      const parent = target.substring(0, target.lastIndexOf('/'));
+      await ensureDir(parent);
+      batch.push(downloadTo(assetObjectUrl(hash), target));
+    }
+    await Promise.all(batch);
+    current += batch.length;
+    onProgress({ stage: 'assets', current: current, total: assetTotal, message: '下载资源文件' });
+  }
+  onProgress({ stage: 'done', current: assetTotal, total: assetTotal, message: '安装完成' });
 
   return {
     versionDir: versionDir,
