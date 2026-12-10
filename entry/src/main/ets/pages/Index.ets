@@ -27,7 +27,7 @@ import { ModsTab } from './ModsTab';
 
 const RENDERER_OPTIONS: string[] = ['自动', 'MobileGlues', 'GL4ES', 'LTW'];
 const RENDERER_VALUES: string[] = ['auto', 'mobileglues', 'gl4es', 'ltw'];
-const MAX_VERSIONS = 60;
+const MAX_VERSIONS = 400;
 
 @Entry
 @Component
@@ -37,6 +37,8 @@ struct Index {
   @State selectedId: string = '';
   @State settings: Settings = defaultSettings();
   @State versions: GameVersion[] = [];
+  @State allVersions: GameVersion[] = [];
+  @State showSnapshots: boolean = false;
   @State loading: boolean = false;
   @State launching: boolean = false;
   @State status: string = '';
@@ -117,6 +119,17 @@ struct Index {
     await saveInstances(next);
   }
 
+  private applyVersionFilter(): void {
+    const filtered: GameVersion[] = [];
+    for (let index = 0; index < this.allVersions.length; index++) {
+      const item = this.allVersions[index];
+      if (this.showSnapshots || item.type === 'release') {
+        filtered.push(item);
+      }
+    }
+    this.versions = filtered.slice(0, MAX_VERSIONS);
+    this.status = '正式版 ' + filtered.length + ' 个，共 ' + this.allVersions.length + ' 个';
+  }
   private async refreshVersions(): Promise<void> {
     if (this.loading) {
       return;
@@ -125,8 +138,8 @@ struct Index {
     this.status = '正在获取版本列表';
     try {
       const list = await fetchVersions();
-      this.versions = list.slice(0, MAX_VERSIONS);
-      this.status = '已获取 ' + this.versions.length + ' 个版本';
+      this.allVersions = list;
+      this.applyVersionFilter();
     } catch (error) {
       const err = error as BusinessError;
       this.status = '获取版本失败 ' + err.message;
@@ -354,6 +367,16 @@ struct Index {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
+        Button(this.showSnapshots ? '含快照' : '仅正式')
+          .fontSize(13)
+          .height(34)
+          .backgroundColor($r('app.color.surface_high'))
+          .fontColor($r('app.color.text_primary'))
+          .margin({ right: 8 })
+          .onClick(() => {
+            this.showSnapshots = !this.showSnapshots;
+            this.applyVersionFilter();
+          })
         Button(this.loading ? $r('app.string.loading') : $r('app.string.refresh'))
           .fontSize(13)
           .height(34)
