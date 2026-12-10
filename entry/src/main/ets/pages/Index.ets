@@ -28,6 +28,17 @@ import { ModsTab } from './ModsTab';
 const RENDERER_OPTIONS: string[] = ['自动', 'MobileGlues', 'GL4ES', 'LTW'];
 const RENDERER_VALUES: string[] = ['auto', 'mobileglues', 'gl4es', 'ltw'];
 const MAX_VERSIONS = 400;
+interface VersionType {
+  label: string;
+  value: string;
+}
+const VERSION_TYPES: VersionType[] = [
+  { label: '正式版', value: 'release' },
+  { label: '快照', value: 'snapshot' },
+  { label: '远古 Beta', value: 'old_beta' },
+  { label: '远古 Alpha', value: 'old_alpha' },
+  { label: '全部', value: 'all' }
+];
 
 @Entry
 @Component
@@ -38,7 +49,7 @@ struct Index {
   @State settings: Settings = defaultSettings();
   @State versions: GameVersion[] = [];
   @State allVersions: GameVersion[] = [];
-  @State showSnapshots: boolean = false;
+  @State versionType: string = 'release';
   @State loading: boolean = false;
   @State launching: boolean = false;
   @State status: string = '';
@@ -123,12 +134,12 @@ struct Index {
     const filtered: GameVersion[] = [];
     for (let index = 0; index < this.allVersions.length; index++) {
       const item = this.allVersions[index];
-      if (this.showSnapshots || item.type === 'release') {
+      if (this.versionType === 'all' || item.type === this.versionType) {
         filtered.push(item);
       }
     }
     this.versions = filtered.slice(0, MAX_VERSIONS);
-    this.status = '正式版 ' + filtered.length + ' 个，共 ' + this.allVersions.length + ' 个';
+    this.status = '当前 ' + filtered.length + ' 个，共 ' + this.allVersions.length + ' 个';
   }
   private async refreshVersions(): Promise<void> {
     if (this.loading) {
@@ -367,16 +378,6 @@ struct Index {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
-        Button(this.showSnapshots ? '含快照' : '仅正式')
-          .fontSize(13)
-          .height(34)
-          .backgroundColor($r('app.color.surface_high'))
-          .fontColor($r('app.color.text_primary'))
-          .margin({ right: 8 })
-          .onClick(() => {
-            this.showSnapshots = !this.showSnapshots;
-            this.applyVersionFilter();
-          })
         Button(this.loading ? $r('app.string.loading') : $r('app.string.refresh'))
           .fontSize(13)
           .height(34)
@@ -390,6 +391,21 @@ struct Index {
       .width('100%')
       .padding({ left: 20, right: 20 })
 
+      Row({ space: 8 }) {
+        ForEach(VERSION_TYPES, (item: VersionType) => {
+          Button(item.label)
+            .fontSize(12)
+            .height(32)
+            .backgroundColor(this.versionType === item.value ? $r('app.color.brand') : $r('app.color.surface_high'))
+            .fontColor(this.versionType === item.value ? '#10130F' : $r('app.color.text_secondary'))
+            .onClick(() => {
+              this.versionType = item.value;
+              this.applyVersionFilter();
+            })
+        }, (item: VersionType) => item.value)
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20 })
       List({ space: 8 }) {
         ForEach(this.versions, (version: GameVersion) => {
           ListItem() {
