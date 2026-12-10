@@ -70,17 +70,17 @@ async function download(url: string, target: string, onProgress: (progress: JdkP
       received += chunk.byteLength;
       onProgress({ stage: 'download', received: received, total: total });
     };
-    const response = await client.requestInStream(url, {
+    client.on('dataReceive', (chunk: ArrayBuffer) => {
+      writeChunk(chunk);
+    });
+    await client.requestInStream(url, {
       method: http.RequestMethod.GET,
       connectTimeout: 30000,
       readTimeout: 600000
-    }, (chunk: ArrayBuffer) => {
-      writeChunk(chunk);
     });
-    total = Number(response.header['content-length'] ?? '0');
     fs.closeSync(file);
-    if (response.responseCode !== 200) {
-      throw new Error('jdk download ' + response.responseCode);
+    if (received === 0) {
+      throw new Error('jdk download empty');
     }
   } finally {
     client.destroy();

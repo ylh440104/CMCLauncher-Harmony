@@ -62,7 +62,7 @@ export async function launchWithRuntime(
   const lwjglDir = join(mcDir, 'lwjgl-ohos');
   await stageLwjgl(context, lwjglDir);
   onProgress('获取运行槽');
-  const slot = entry.runtimeSlotAcquire(lwjglDir);
+  const slot: string = entry.runtimeSlotAcquire(lwjglDir);
   if (slot.length === 0) {
     return { code: -2, status: '运行槽不可用' };
   }
@@ -73,7 +73,7 @@ export async function launchWithRuntime(
     }
   }
   onProgress('创建 JVM');
-  const code = entry.mcLaunchWithProfileV2(
+  const code: number = entry.mcLaunchWithProfileV2(
     context.filesDir,
     mcDir,
     jdkMajor.toString(),
