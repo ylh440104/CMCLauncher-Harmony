@@ -11,6 +11,12 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Fetch OpenAL Soft
+        run: |
+          git clone --depth 1 https://github.com/kcat/openal-soft.git             entry/src/main/cpp/openal/openal-soft
 
       - name: Cache OpenHarmony SDK
         id: sdk-cache

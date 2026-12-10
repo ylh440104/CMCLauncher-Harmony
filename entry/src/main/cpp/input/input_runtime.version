@@ -1,0 +1,36 @@
+CMCL_INPUT_RUNTIME {
+    global:
+        # 公共输入owner与跨namespace描述符；私有C++容器和锁不作为ABI导出。
+        cmclInput*;
+        cmclBackendInput*;
+        # 独立版本化私有控制贡献端口；不改变公共Core/旧backend event前缀。
+        cmclControlDeliveryGetPortV1;
+        cmclControlDeliveryBindSessionV1;
+        cmclControlDeliveryPublishV1;
+        # 来源贡献 producer 端口独立版本化；registry/ledger/router C++ 符号继续 local。
+        cmclSourceControlGetPortV1;
+        cmclSourceControlPublishV1;
+        cmclSourceControlPrepareV1;
+        cmclSourceControlCompatEdgeV1;
+        cmclSourceControlDrainTerminalsV1;
+        # 独立look协议和旧加工薄适配；不改变control-v1表或公共事件ABI。
+        cmclLookExecutionGetPortV1;
+        cmclLookExecutionPublishV1;
+        cmclLookExecutionCommitV1;
+        cmclLookExecutionCommitProcessedV1;
+        cmclLookExecutionSetRecipientsV1;
+        cmclLookPolicyEpochV1;
+        cmclLookCompat*;
+        inputBridge_*;
+        # libentry 强链接的 ring 不连续 epoch getter；通配已覆盖，显式列出使去掉通配时不会静默丢失。
+        inputBridge_legacyRingDiscontinuityEpochV1;
+        inputBridgeStartPumping;
+        inputBridgePumpEvents;
+        inputBridgeStopPumping;
+        pojavStartPumping;
+        pojavPumpEvents;
+        pojavStopPumping;
+        Java_org_lwjgl_glfw_CallbackBridge_*;
+        cmclDiagnosticBuildIdentity;
+    local: *;
+};

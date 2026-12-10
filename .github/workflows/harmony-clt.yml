@@ -13,8 +13,14 @@ jobs:
 
       - name: Fetch OpenAL Soft
         run: |
-          git clone --depth 1 https://github.com/kcat/openal-soft.git \
-            entry/src/main/cpp/openal/openal-soft
+          git init -q entry/src/main/cpp/openal/openal-soft
+          cd entry/src/main/cpp/openal/openal-soft
+          git remote add origin https://github.com/LZZLHY/openal-soft-mirror.git
+          git fetch -q --depth 1 origin dc7d7054a5b4f3bec1dc23a42fd616a0847af948
+          git checkout -q FETCH_HEAD
+          for patch in ../../../../../../prebuilt/openal-soft/patches/*.patch; do
+            git apply "$patch"
+          done
 
       - name: Cache HarmonyOS command line tools
         id: clt-cache
@@ -42,7 +48,7 @@ jobs:
           ls "$CLT"
           ls "$CLT/sdk"
           ls "$CLT/sdk/default" 2>/dev/null || true
-          find "$CLT/sdk" -maxdepth 3 -name oh-uni-package.json -print -exec cat {} \; 2>/dev/null | head -80
+          find "$CLT/sdk" -maxdepth 5 -name oh-uni-package.json -print -exec cat {} \; 2>/dev/null | head -80
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -57,7 +63,7 @@ jobs:
           export PATH="$CLT/bin:$CLT/tool/node/bin:$PATH"
           chmod +x "$CLT/bin/hvigorw" 2>/dev/null || true
           hvigorw --version
-          hvigorw assembleHap --mode module -p product=ohos -p buildMode=debug --no-daemon
+          hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon
 
       - uses: actions/upload-artifact@v4
         if: always()
