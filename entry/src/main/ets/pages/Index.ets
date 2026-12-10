@@ -22,7 +22,8 @@ import { fetchVersions } from '../service/VersionService';
 import { installVersion } from '../service/InstallService';
 import { buildLaunchPlan } from '../service/LaunchPlan';
 import { runtimeVersion } from '../service/RuntimeBridge';
-import { launchWithRuntime } from '../service/RuntimeLauncher';
+import { GameLaunchParams } from '../service/GameParams';
+import { Want } from '@kit.AbilityKit';
 import { AccountDialog } from './AccountDialog';
 import { ModsTab } from './ModsTab';
 
@@ -171,14 +172,24 @@ struct Index {
     this.launching = true;
     this.status = '正在启动 ' + instance.gameVersion;
     try {
-      const plan = buildLaunchPlan(this.context, instance, this.settings, this.account.name, this.account.uuid);
-      const result = await launchWithRuntime(this.context, instance, this.settings, plan, 21, (message: string) => {
-        this.status = message;
-      });
-      this.status = result.status;
-      if (result.code !== 0) {
-        promptAction.showToast({ message: result.status });
-      }
+      const payload: GameLaunchParams = {
+        instanceId: instance.id,
+        name: instance.name,
+        gameVersion: instance.gameVersion,
+        loader: instance.loader,
+        memoryMb: this.settings.memoryMb,
+        jvmArgs: this.settings.jvmArgs,
+        renderer: this.settings.renderer,
+        accountName: this.account.name,
+        accountUuid: this.account.uuid
+      };
+      const want: Want = {
+        bundleName: 'org.cmclauncher.harmony',
+        abilityName: 'GameAbility',
+        parameters: { payload: JSON.stringify(payload) }
+      };
+      await this.context.startAbility(want);
+      this.status = '已进入游戏窗口';
     } catch (error) {
       const err = error as BusinessError;
       this.status = '启动失败 ' + err.message;

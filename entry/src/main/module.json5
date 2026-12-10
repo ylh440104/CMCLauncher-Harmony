@@ -31,6 +31,15 @@
             ]
           }
         ]
+      },
+      {
+        "name": "GameAbility",
+        "srcEntry": "./ets/gameability/GameAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:app_icon",
+        "label": "$string:EntryAbility_label",
+        "exported": false,
+        "orientation": "landscape"
       }
     ],
     "requestPermissions": [
