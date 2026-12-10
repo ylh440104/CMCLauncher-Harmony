@@ -1,5 +1,4 @@
 #include "system_clipboard.h"
-
 #include <cstring>
 #if __has_include(<database/pasteboard/oh_pasteboard.h>)
 #include <database/pasteboard/oh_pasteboard.h>
@@ -9,11 +8,9 @@
 #else
 #define CMCL_HAS_PASTEBOARD 0
 #endif
-
 namespace cmcl::clipboard {
 #if CMCL_HAS_PASTEBOARD
 int32_t WritePlainText(const char* text) {
-    // 沿用桌面端纯文本大小边界，为每次复制创建并释放独立的系统对象。
     if (!text || std::strlen(text) > 4 * 1024 * 1024) return -1;
     OH_Pasteboard* board = OH_Pasteboard_Create();
     OH_UdmfData* data = OH_UdmfData_Create();
@@ -30,7 +27,7 @@ int32_t WritePlainText(const char* text) {
     if (board) OH_Pasteboard_Destroy(board);
     return result;
 }
-}
 #else
 int32_t WritePlainText(const char*) { return -1; }
 #endif
+}
