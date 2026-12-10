@@ -535,7 +535,6 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor('#0F1115')
-    }
     if (this.showAccount) {
       Column() {
         AccountDialog({ visible: $showAccount })
