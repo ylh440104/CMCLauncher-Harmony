@@ -12,17 +12,17 @@ interface JdkSource {
 const SOURCES: JdkSource[] = [
   {
     version: 17,
-    url: 'https://github.com/ylh440104/CMCLauncher-Harmony/releases/download/jdk-runtimes/jdk17-ohos-full-v5.zip',
+    url: 'https://github.com/CMCLauncher-Dev/CMCLauncher-Harmony/releases/download/jdk-runtimes/jdk17-ohos-full-v5.zip',
     sha256: '0e26b0dece38156838456cfb12058d863aa9856cdd8fd648f06f9bc5e91f8ecd'
   },
   {
     version: 21,
-    url: 'https://github.com/ylh440104/CMCLauncher-Harmony/releases/download/jdk-runtimes/jdk21-ohos-full-v7.zip',
+    url: 'https://github.com/CMCLauncher-Dev/CMCLauncher-Harmony/releases/download/jdk-runtimes/jdk21-ohos-full-v7.zip',
     sha256: '21556d0d4fc5eea09ba27068cf8a96803bb1667b35adbc8495fdc5f831316275'
   },
   {
     version: 25,
-    url: 'https://github.com/ylh440104/CMCLauncher-Harmony/releases/download/jdk-runtimes/jdk25-ohos-full-v2.zip',
+    url: 'https://github.com/CMCLauncher-Dev/CMCLauncher-Harmony/releases/download/jdk-runtimes/jdk25-ohos-full-v2.zip',
     sha256: 'd8e31df5d199a9b34d6d13c188b71af19c2fb1738da7bf3c6eeaed89a0a37538'
   }
 ];

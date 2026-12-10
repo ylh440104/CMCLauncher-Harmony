@@ -1,5 +1,5 @@
 {
-  "base": "https://github.com/ylh440104/CMCLauncher-Harmony/releases/download/jdk-runtimes",
+  "base": "https://github.com/CMCLauncher-Dev/CMCLauncher-Harmony/releases/download/jdk-runtimes",
   "packages": [
     {
       "version": 8,
