@@ -21,7 +21,8 @@ import {
 import { fetchVersions } from '../service/VersionService';
 import { installVersion } from '../service/InstallService';
 import { buildLaunchPlan } from '../service/LaunchPlan';
-import { launchGame, runtimeVersion } from '../service/RuntimeBridge';
+import { runtimeVersion } from '../service/RuntimeBridge';
+import { launchWithRuntime } from '../service/RuntimeLauncher';
 import { AccountDialog } from './AccountDialog';
 import { ModsTab } from './ModsTab';
 
@@ -171,17 +172,12 @@ struct Index {
     this.status = '正在启动 ' + instance.gameVersion;
     try {
       const plan = buildLaunchPlan(this.context, instance, this.settings, this.account.name, this.account.uuid);
-      const result = launchGame({
-        instanceId: instance.id,
-        gameVersion: instance.gameVersion,
-        memoryMb: this.settings.memoryMb,
-        jvmArgs: this.settings.jvmArgs,
-        renderer: this.settings.renderer,
-        planJson: JSON.stringify(plan)
+      const result = await launchWithRuntime(this.context, instance, this.settings, plan, 21, (message: string) => {
+        this.status = message;
       });
-      this.status = result.message;
+      this.status = result.status;
       if (result.code !== 0) {
-        promptAction.showToast({ message: result.message });
+        promptAction.showToast({ message: result.status });
       }
     } catch (error) {
       const err = error as BusinessError;
