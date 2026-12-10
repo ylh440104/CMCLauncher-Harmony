@@ -18,6 +18,9 @@ jobs:
           git remote add origin https://github.com/LZZLHY/openal-soft-mirror.git
           git fetch -q --depth 1 origin dc7d7054a5b4f3bec1dc23a42fd616a0847af948
           git checkout -q FETCH_HEAD
+          for patch in ../../../../../../prebuilt/openal-soft/patches/*.patch; do
+            git apply "$patch"
+          done
 
       - name: Cache HarmonyOS command line tools
         id: clt-cache
