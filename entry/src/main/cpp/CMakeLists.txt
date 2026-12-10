@@ -3,6 +3,7 @@
 # ============================================================
 cmake_minimum_required(VERSION 3.5.0)
 project(mc_ohos_native)
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/compat)
 
 # OHOS SDK 的公共链接 flags 默认带 -lunwind，会在每个 C++ .so 中先抽取静态
 # 展开器；即使已经依赖 libc++_shared，也会出现多份公开 _Unwind_* 和互不相见的

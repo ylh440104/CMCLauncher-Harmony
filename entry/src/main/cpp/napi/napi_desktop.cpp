@@ -9,7 +9,12 @@
 #include "../platform/desktop_command_queue.h"
 #include "../platform/desktop_event_signal.h"
 #include "../platform/system_clipboard.h"
+#if __has_include(<database/pasteboard/oh_pasteboard.h>)
 #include <database/pasteboard/oh_pasteboard.h>
+#define CMCL_HAS_PASTEBOARD 1
+#else
+#define CMCL_HAS_PASTEBOARD 0
+#endif
 #include <database/udmf/udmf.h>
 #include <database/udmf/uds.h>
 #include <atomic>
@@ -86,6 +91,7 @@ void RequestClose(int32_t requested) {
     WakeEvents();
 }
 
+#if CMCL_HAS_PASTEBOARD
 int32_t ClipboardRead(char* target, size_t capacity) {
     if (!target || capacity < 1) return -1;
     target[0] = '\0';
@@ -121,6 +127,12 @@ int32_t ClipboardRead(char* target, size_t capacity) {
     OH_Pasteboard_Destroy(board);
     return result;
 }
+#else
+int32_t ClipboardRead(char* target, size_t capacity) {
+    if (target && capacity > 0) target[0] = '\0';
+    return -1;
+}
+#endif
 }
 
 extern "C" __attribute__((visibility("default")))
