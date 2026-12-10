@@ -26,7 +26,7 @@ CMCLauncher Harmony 是面向 HarmonyOS NEXT 的 Minecraft Java Edition 启动�
 - [AtomGit 镜像仓库](https://atomgit.com/poplarff/CMCLauncher-Harmony)
 - [OpenJDK 运行时 Release](https://github.com/ylh440104/CMCLauncher-Harmony/releases/tag/jdk-runtimes)
 
-`v0.1.0` Release 中的 HAP 文件名为 `CMCLauncher-Harmony-0.1.0-unsigned.hap`。该包未签名，需要在 DevEco Studio 中配置签名后才能安装到普通设备。JDK ZIP 单独放在 `jdk-runtimes` Release 中，不存入 Git 仓库。
+`v0.1.1` Release 中的 HAP 文件名为 `CMCLauncher-Harmony-0.1.1-unsigned.hap`。该包未签名，需要在 DevEco Studio 中配置签名后才能安装到普通设备。JDK ZIP 单独放在 `jdk-runtimes` Release 中，不存入 Git 仓库。
 
 ## 功能
 
