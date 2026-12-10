@@ -66,6 +66,38 @@ interface YggdrasilProfile {
   name: string;
 }
 
+interface XblProperties {
+  AuthMethod: string;
+  SiteName: string;
+  RpsTicket: string;
+}
+interface XblRequest {
+  Properties: XblProperties;
+  RelyingParty: string;
+  TokenType: string;
+}
+interface XstsProperties {
+  SandboxId: string;
+  UserTokens: string[];
+}
+interface XstsRequest {
+  Properties: XstsProperties;
+  RelyingParty: string;
+  TokenType: string;
+}
+interface McLoginRequest {
+  identityToken: string;
+}
+interface YggdrasilAgent {
+  name: string;
+  version: number;
+}
+interface YggdrasilRequest {
+  username: string;
+  password: string;
+  agent: YggdrasilAgent;
+  requestUser: boolean;
+}
 interface YggdrasilResponse {
   accessToken: string;
   selectedProfile: YggdrasilProfile;
@@ -179,20 +211,22 @@ export async function pollMicrosoftToken(deviceCode: string): Promise<MicrosoftT
 }
 
 async function exchangeXboxLive(msToken: string): Promise<McProfileResponse> {
-  const xblBody = JSON.stringify({
+  const xblPayload: XblRequest = {
     Properties: { AuthMethod: 'RPS', SiteName: 'user.auth.xboxlive.com', RpsTicket: 'd=' + msToken },
     RelyingParty: 'http://auth.xboxlive.com',
     TokenType: 'JWT'
-  });
+  };
+  const xblBody = JSON.stringify(xblPayload);
   const xbl = JSON.parse(await postJson(XBL_URL, xblBody, '')) as XblResponse;
-  const xstsBody = JSON.stringify({
+  const xstsPayload: XstsRequest = {
     Properties: { SandboxId: 'RETAIL', UserTokens: [xbl.Token] },
     RelyingParty: 'rp://api.minecraftservices.com/',
     TokenType: 'JWT'
-  });
+  };
+  const xstsBody = JSON.stringify(xstsPayload);
   const xsts = JSON.parse(await postJson(XSTS_URL, xstsBody, '')) as XblResponse;
   const identity = 'XBL3.0 x=' + xsts.DisplayClaims.xui[0].uhs + ';' + xsts.Token;
-  const login = JSON.parse(await postJson(MC_LOGIN_URL, JSON.stringify({ identityToken: identity }), '')) as McLoginResponse;
+  const login = JSON.parse(await postJson(MC_LOGIN_URL, JSON.stringify({ identityToken: identity } as McLoginRequest), '')) as McLoginResponse;
   return JSON.parse(await getJson(MC_PROFILE_URL, login.access_token)) as McProfileResponse;
 }
 
@@ -220,12 +254,13 @@ function normalizeServer(server: string): string {
 
 export async function loginThirdParty(server: string, username: string, password: string): Promise<Account> {
   const base = normalizeServer(server);
-  const body = JSON.stringify({
+  const payload: YggdrasilRequest = {
     username: username,
     password: password,
     agent: { name: 'Minecraft', version: 1 },
     requestUser: false
-  });
+  };
+  const body = JSON.stringify(payload);
   const text = await postJson(base + '/authserver/authenticate', body, '');
   const data = JSON.parse(text) as YggdrasilResponse;
   return {
