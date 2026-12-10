@@ -58,9 +58,11 @@ static inline void cmclExternalLogWrite(int level, const char* tag, const char* 
     va_list systemArgs;
     va_copy(systemArgs, args);
     // 桥同时承载低频环境事实，沿用实际级别，不能把正常 GPU 信息伪装成 WARN。
-    OH_LOG_VPrint(LOG_APP, level >= 4 ? LOG_FATAL : level >= 3 ? LOG_ERROR
-        : level == 2 ? LOG_WARN : level == 1 ? LOG_INFO : LOG_DEBUG, 0, tag, fmt, systemArgs);
+    char systemBuffer[1024];
+    std::vsnprintf(systemBuffer, sizeof(systemBuffer), fmt, systemArgs);
     va_end(systemArgs);
+    OH_LOG_Print(LOG_APP, level >= 4 ? LOG_FATAL : level >= 3 ? LOG_ERROR
+        : level == 2 ? LOG_WARN : level == 1 ? LOG_INFO : LOG_DEBUG, 0, tag, "%{public}s", systemBuffer);
 #ifdef _WIN32
     const long pid = _getpid();
 #else
