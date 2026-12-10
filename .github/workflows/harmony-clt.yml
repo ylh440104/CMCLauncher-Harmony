@@ -13,8 +13,11 @@ jobs:
 
       - name: Fetch OpenAL Soft
         run: |
-          git clone --depth 1 https://github.com/kcat/openal-soft.git \
-            entry/src/main/cpp/openal/openal-soft
+          git init -q entry/src/main/cpp/openal/openal-soft
+          cd entry/src/main/cpp/openal/openal-soft
+          git remote add origin https://github.com/LZZLHY/openal-soft-mirror.git
+          git fetch -q --depth 1 origin dc7d7054a5b4f3bec1dc23a42fd616a0847af948
+          git checkout -q FETCH_HEAD
 
       - name: Cache HarmonyOS command line tools
         id: clt-cache
